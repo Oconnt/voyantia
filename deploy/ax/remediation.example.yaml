@@ -1,0 +1,14 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: voyantia-checkout, namespace: staging}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [checkout]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: voyantia-checkout, namespace: staging}
+subjects: [{kind: ServiceAccount, name: voyantia-control, namespace: voyantia-system}]
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: voyantia-checkout}

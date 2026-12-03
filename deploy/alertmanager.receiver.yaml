@@ -1,0 +1,20 @@
+# Merge into the existing Alertmanager configuration.
+route:
+  receiver: existing-receiver
+  routes:
+    - receiver: voyantia
+      matchers:
+        - service=~".+"
+      group_by: [service, alertname]
+      continue: true
+    - receiver: existing-receiver  # Replace with existing routes and fallback.
+
+receivers:
+  - name: voyantia
+    webhook_configs:
+      - url: https://voyantia.example.com/v1/alertmanager
+        send_resolved: true
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /etc/alertmanager/secrets/voyantia/token

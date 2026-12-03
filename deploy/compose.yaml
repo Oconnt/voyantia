@@ -1,0 +1,24 @@
+services:
+  voyantia:
+    build:
+      context: ..
+    env_file: .env
+    environment:
+      AIOPS_ADDR: 0.0.0.0:8080
+      AIOPS_CONTROL_FILE: /var/lib/voyantia/control.json
+      AIOPS_DB: /var/lib/voyantia/incidents.sqlite
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - state:/var/lib/voyantia
+      - ./services.json:/etc/voyantia/services.json:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    stop_grace_period: 25s
+
+volumes:
+  state:

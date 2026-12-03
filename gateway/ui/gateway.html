@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>接入配置 · Voyantia</title><link rel="stylesheet" href="dashboard.css"><script defer src="dashboard-api.js"></script><script defer src="gateway.js"></script></head>
+<body data-login="login.html?next=gateway"><aside><a class="brand" href="./"><b>V</b> Voyantia</a><nav aria-label="管理">
+<a href="./#tab-overview">Agent 管理</a>
+<a href="gateway.html" aria-current="page">接入配置</a>
+<a href="./#tab-models">模型管理</a>
+<a href="./#tab-skills">技能</a>
+<a href="./#tab-services">服务配置</a>
+<a href="./#tab-storage">存储配置</a>
+<a href="incidents.html">事故查询 ↗</a>
+</nav></aside>
+<main class="gateway-page"><header><div><small>Voyantia / 管理控制台</small><h1>接入配置</h1></div></header>
+<p id="loadError" role="alert"></p>
+<section class="panel" aria-labelledby="gatewayTitle"><h2 id="gatewayTitle">网关地址</h2>
+<label>投递目标<select id="deliveryTarget" disabled><option value="">随机运行中的 Agent</option></select></label>
+<p id="routingHint"></p>
+<label for="httpAddress">Webhook · POST</label><div class="endpoint-row"><input readonly id="httpAddress"><button disabled data-copy="httpAddress">复制 Webhook</button></div>
+<label for="wsAddress">WebSocket · JSON 文本帧</label><div class="endpoint-row"><input readonly id="wsAddress"><button disabled data-copy="wsAddress">复制 WebSocket</button></div>
+<p role="status" id="copyResult"></p>
+<details><summary>鉴权与事件示例</summary><p>在 HTTP 请求或 WebSocket 握手时携带<code>Authorization: Bearer &lt;接入令牌&gt;</code>。两个协议均接受以下事件，202 回执包含处理它的 agent_id 和可查询的 incident_id。Gateway 将每条请求或数据帧转换为内部事件。Webhook 也接受 Alertmanager v4 和 PagerDuty v3 的事故触发、恢复通知。</p>
+<pre>{
+  "id": "deploy-245",
+  "type": "message",
+  "source": "release-bot",
+  "message": "请总结这次发布",
+  "payload": {"version": "v2.4"}
+}</pre></details></section>
+<section class="panel" aria-labelledby="routeTitle"><h2 id="routeTitle">Agent 接收协议</h2>
+<p>勾选每个 Agent 可接收的协议，保存该行后立即生效。</p>
+<div class="route-table-wrap"><table id="routeTable"><thead><tr><th scope="col">Agent</th><th scope="col">Webhook</th><th scope="col">WebSocket</th><th scope="col">操作</th></tr></thead><tbody id="routes"></tbody></table></div>
+<p id="routeEmpty" hidden>尚无 Agent，<a href="./">前往 Agent 管理创建</a>。</p>
+<p id="routeResult" role="status"></p>
+<template id="routeRow"><tr><th scope="row"><strong></strong><small></small></th><td><input type="checkbox" data-protocol="webhook"></td><td><input type="checkbox" data-protocol="websocket"></td><td><button disabled>保存</button></td></tr></template></section>
+<section class="panel"><div class="row"><h2>自定义 Webhook 服务</h2><button id="newHook" disabled>新增服务</button></div>
+<p>使用服务令牌 POST 业务 JSON。投递到队列后可在「事故查询」查看回复，也可以使用同步回复地址。</p>
+<ul id="hookList"></ul><p role="status" id="hookNotice"></p></section>
+<dialog id="hookDialog" aria-labelledby="hookTitle"><form class="panel" id="hookForm"><fieldset id="hookFields"><h2 id="hookTitle">新增服务</h2>
+<label>绑定 Agent<select id="hookAgent" required></select></label>
+<label>服务标识<input id="hookName" required maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,62}" placeholder="release-bot"></label>
+<label>提示词模板<textarea id="hookPrompt" rows="3" placeholder="根据 {release.version} 和 {tests.summary} 生成发布摘要"></textarea></label>
+<p>使用 {字段}、{父字段.子字段} 或 {__raw__} 引用事件内容。无占位符时会附上完整 JSON。</p>
+<label><span><input type="checkbox" id="allowPrompt"> 允许请求自带提示词</span></label>
+<p>开启后，请求格式为 {"prompt":"本次任务","payload":{...}}。</p>
+<label>服务令牌<input id="hookToken" type="password" minlength="32" maxlength="256" autocomplete="new-password"></label>
+<button type="button" id="generateToken">生成并复制新令牌</button>
+<div class="actions"><button class="primary">保存服务</button><button type="button" id="cancelHook">取消</button></div></fieldset><p id="hookResult" role="status"></p></form></dialog></main></body></html>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Voyantia · Agent 控制台</title><link rel="stylesheet" href="dashboard.css"><script defer src="dashboard-api.js"></script><script defer src="dashboard.js"></script></head>
+<body><aside><a class="brand" href="./"><b>V</b> Voyantia</a>
+<nav aria-label="管理">
+<a href="./#tab-overview" data-tab="overview" aria-current="page">Agent 管理</a>
+<a href="gateway.html">接入配置</a>
+<a href="./#tab-models" data-tab="models">模型管理</a>
+<a href="./#tab-skills" data-tab="skills">技能</a>
+<a href="./#tab-services" data-tab="services">服务配置</a>
+<a href="./#tab-storage" data-tab="storage">存储配置</a>
+<a href="incidents.html">事故查询 ↗</a>
+</nav></aside>
+<main><header><div><small>Voyantia / 管理控制台</small><h1 id="heading">Agent 管理</h1></div><div><button id="refresh">刷新状态</button> <button id="logout">退出登录</button></div></header>
+<p id="notice" role="status"></p>
+<section id="overview">
+<div class="row"><h2 id="agentListTitle">Agent 列表</h2><button id="newAgent" class="primary" disabled>＋ 新增 Agent</button></div>
+<form class="panel" id="agentEditor" hidden><h2 id="agentEditorTitle"></h2>
+<label>Agent 名称<input id="agentName" required maxlength="80"></label>
+<label>说明（选填）<textarea id="agentDescription" maxlength="500" rows="2"></textarea></label>
+<div class="actions"><button class="primary">保存</button><button type="button" id="cancelAgent">取消</button></div></form>
+<ul class="agent-list" id="agents" aria-labelledby="agentListTitle"></ul>
+<p id="noAgents" hidden>尚未创建 Agent。</p>
+<template id="agentRow"><li class="panel"><div class="agent-row"><div class="identity"><span class="mark" aria-hidden="true"></span><div><h3><span class="agent-name"></span> <small></small></h3><p class="agent-summary"></p><p class="agent-description"></p></div></div>
+<details class="agent-menu" name="agent-actions"><summary>操作</summary><div class="agent-menu-items">
+<a data-page="agent-chat">对话</a><button data-action="start">启动</button><button data-action="restart">重启</button><button data-action="stop">停止</button>
+<a data-page="agent-model">模型配置</a><a data-page="agent-skills">技能配置</a>
+<button data-action="copy_webhook">复制 Webhook 地址</button><button data-action="copy_stream">复制 WebSocket 地址</button>
+<button data-action="edit">编辑</button><button data-action="delete_agent" class="danger">删除</button></div></details></div></li></template>
+<div class="cards queue-counts"><article><label>等待研判</label><strong id="queued">—</strong></article><article><label>正在处理</label><strong id="processing">—</strong></article><article><label>失败事故</label><strong id="failed">—</strong></article></div>
+</section>
+<section hidden id="models">
+<div class="row model-toolbar"><h2>已保存的模型</h2><button id="addModel" class="primary" disabled>＋ 添加模型</button></div>
+<label>配置目标 Agent <select id="modelAgent"></select></label>
+<ul id="modelList" aria-label="模型配置"></ul>
+<p id="modelEmpty" hidden>尚未保存模型。</p>
+<template id="modelCard"><li class="model-card">
+<div class="model-info"><span class="model-icon" aria-hidden="true"></span><div><h3></h3><p class="model-provider"></p><small class="model-endpoint"></small></div></div>
+<div class="model-actions"><span class="model-active" hidden>使用中</span><button data-model-action="test">测试连接</button><button data-model-action="edit">编辑</button><button data-model-action="activate">启用</button></div>
+<p class="model-feedback" role="status"></p></li></template>
+<form class="panel" id="modelForm" hidden><h2 id="modelFormTitle">添加模型</h2>
+<fieldset id="modelFields">
+<div>
+<div class="fields"><label>模型厂商<select id="modelProvider">
+<option value="openai">OpenAI · GPT</option><option value="claude">Anthropic · Claude</option><option value="gemini">Google · Gemini</option><option value="grok">xAI · Grok</option><option value="deepseek">DeepSeek</option><option value="kimi">Kimi</option><option value="minimax">MiniMax</option><option value="qwen">通义千问 · Qwen</option><option value="openai-compatible">自定义 · OpenAI 兼容</option></select></label>
+<label>模型名称<input id="modelName" maxlength="256" placeholder="填写服务商提供的模型 ID"></label></div>
+<label>API Key<input id="modelKey" type="password" autocomplete="new-password"></label>
+<label>自定义服务地址<input id="modelURL" type="url" placeholder="留空使用厂商默认地址"></label>
+</div>
+<p>测试连接会发送一次简短的模型请求。保存后，可在列表中启用。</p>
+<div class="actions"><button type="submit" value="test">测试连接</button><button class="primary" type="submit" value="save">保存</button><button type="button" id="cancelModel">取消</button></div>
+</fieldset><p id="modelResult" class="model-feedback" role="status" aria-live="polite" aria-atomic="true"></p></form></section>
+<section hidden id="skills">
+<div class="skillbar"><input type="search" id="skillSearch" aria-label="搜索技能" placeholder="搜索名称或适用场景"><button id="createSkill" disabled class="primary">创建技能</button><button id="importSkill" disabled>导入 SKILL.md</button><input hidden id="skillFile" type="file" accept=".md,text/markdown"></div>
+<div class="panel"><h2>已安装</h2><ul class="skillgrid" id="installed"></ul></div>
+<div class="panel"><h2>内置技能库</h2><ul class="skillgrid" id="library"></ul></div>
+<form class="panel" id="documentForm" hidden><h2 id="documentTitle">创建技能</h2>
+<p>name 是唯一标识，description 说明何时使用，第二个 --- 之后的 Markdown 正文写具体操作步骤。</p>
+<label>SKILL.md<textarea id="skillSource" rows="13" spellcheck="false" required></textarea></label>
+<div class="actions"><button class="primary">保存技能</button><button type="button" id="exportDocument">导出 SKILL.md</button><button type="button" id="closeDocument">取消</button><button type="button" id="removeDocument" class="danger">卸载</button></div></form>
+</section>
+<section hidden id="services"><div class="panel"><div class="row"><h2>服务排障配置</h2><button id="add" disabled>新增服务</button></div><p>按服务维护负责人、排障手册和检查步骤。保存后，新任务使用更新后的配置。</p><ul id="catalog"></ul></div>
+<form id="editor" class="panel" hidden><h2 id="editTitle">编辑服务</h2><div class="fields"><label>服务名<input id="name" required maxlength="63"></label><label>负责人<input id="owner" required maxlength="100"></label></div><label>排障手册<input id="runbook" required maxlength="500"></label><label>检查步骤（每行一条）<textarea id="checks" rows="4" required></textarea></label>
+<details><summary>Prometheus 记录规则</summary><div id="rules"></div></details><div class="actions"><button class="primary">保存服务</button><button type="button" id="cancel">取消</button><button type="button" class="danger" id="delete">移除服务</button></div></form></section>
+<section hidden id="storage"><div class="panel"><h2>事故存储</h2><dl><dt>当前后端</dt><dd id="active">—</dd><dt>下次启动使用</dt><dd id="pending">—</dd></dl><form id="storageForm"><label>目标后端<select id="backend" required></select></label><p>保存后，在下次重启网关进程时切换。历史数据留在原后端。内存后端的数据随进程退出清空。</p><button id="saveStorage" disabled class="primary">保存存储配置</button></form></div></section></main></body></html>

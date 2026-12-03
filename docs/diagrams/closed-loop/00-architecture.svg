@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="798" viewBox="0 0 1100 798" role="img" aria-labelledby="title desc"><title id="title">Voyantia 闭环任务的目标架构</title><desc id="desc">事件经入站 Gateway 进入 AX。控制平面调度和恢复沙箱、保存审批状态。Go ADK 顺序执行诊断、处置、复检和报告。沙箱与投递器经过出口网关访问各下游。</desc><defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L9 5L0 9Z" fill="#465f6c"/></marker></defs><rect width="100%" height="100%" fill="white"/><g font-family="PingFang SC,Microsoft YaHei,sans-serif">
+<rect x="28" y="16" width="294" height="59" rx="9" fill="white" stroke="#bacbcf"/>
+<text x="175.0" y="41" font-size="19" font-weight="620" fill="#233b45" text-anchor="middle">告警与业务系统</text>
+<text x="175.0" y="62" font-size="14" font-weight="400" fill="#233b45" text-anchor="middle">Alertmanager · PagerDuty · 自定义服务</text>
+<rect x="380" y="16" width="325" height="59" rx="9" fill="white" stroke="#bacbcf"/>
+<text x="542.5" y="41" font-size="19" font-weight="620" fill="#233b45" text-anchor="middle">接入 Gateway</text>
+<text x="542.5" y="62" font-size="14" font-weight="400" fill="#233b45" text-anchor="middle">Webhook / WebSocket · 标准化、选定 Agent</text>
+<path d="M322 45H376" fill="none" stroke="#465f6c" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#ar)"/>
+<rect x="746" y="16" width="326" height="59" rx="9" fill="white" stroke="#bacbcf"/>
+<text x="909.0" y="41" font-size="19" font-weight="620" fill="#233b45" text-anchor="middle">值班审批人</text>
+<text x="909.0" y="62" font-size="14" font-weight="400" fill="#233b45" text-anchor="middle">通过飞书或钉钉提交审批决定</text>
+<rect x="14" y="113" width="1072" height="171" rx="12" fill="#f4f1f9" stroke="#cebfdf"/>
+<text x="34" y="143" font-size="20" font-weight="650" fill="#554377" text-anchor="start">AX 控制平面 · Kubernetes</text>
+<rect x="32" y="160" width="314" height="59" rx="9" fill="white" stroke="#bacbcf"/>
+<text x="189.0" y="185" font-size="19" font-weight="620" fill="#233b45" text-anchor="middle">API Server 与 Scheduler</text>
+<text x="189.0" y="206" font-size="14" font-weight="400" fill="#233b45" text-anchor="middle">Task / Workspace 解析、配额、配置快照</text>
+<rect x="394" y="160" width="312" height="59" rx="9" fill="white" stroke="#bacbcf"/>
+<text x="550.0" y="185" font-size="19" font-weight="620" fill="#233b45" text-anchor="middle">Lifecycle Manager</text>
+<text x="550.0" y="206" font-size="14" font-weight="400" fill="#233b45" text-anchor="middle">创建、挂起、恢复、回收沙箱</text>
+<rect x="749" y="160" width="315" height="59" rx="9" fill="white" stroke="#bacbcf"/>
+<text x="906.5" y="185" font-size="19" font-weight="620" fill="#233b45" text-anchor="middle">审批控制器与常驻投递器</text>
+<text x="906.5" y="206" font-size="14" font-weight="400" fill="#233b45" text-anchor="middle">验签、条件更新、IM 与归档投递</text>
+<path d="M542 75V94H308V157" fill="none" stroke="#465f6c" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#ar)"/>
+<path d="M909 75V157" fill="none" stroke="#465f6c" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#ar)" stroke-dasharray="5 4"/>
+<path d="M346 189H390" fill="none" stroke="#465f6c" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#ar)"/>
+<rect x="32" y="234" width="1032" height="34" rx="9" fill="#ebe5f4" stroke="#d8cde4"/>
+<text x="548" y="257" font-size="16" font-weight="400" fill="#493c63" text-anchor="middle">平台状态库　·　任务阶段与代次　／　审批与动作账本　／　检查点引用　／　事务发件箱</text>
+<rect x="14" y="316" width="1072" height="245" rx="12" fill="#eef7f4" stroke="#bad9cf"/>
+<text x="34" y="346" font-size="20" font-weight="650" fill="#14655c" text-anchor="start">隔离沙箱 Pod · Go + ADK Runtime</text>
+<path d="M550 284V347" fill="none" stroke="#465f6c" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#ar)"/>
+<text x="565" y="307" font-size="14" font-weight="400" fill="#435c60" text-anchor="start">调度就绪或按检查点恢复</text>
+<text x="34" y="371" font-size="17" font-weight="600" fill="#14655c" text-anchor="start">Runner / SequentialAgent</text>
+<rect x="32" y="385" width="226" height="59" rx="9" fill="white" stroke="#bacbcf"/>
+<text x="145.0" y="410" font-size="19" font-weight="620" fill="#145b53" text-anchor="middle">并行诊断</text>
+<text x="145.0" y="431" font-size="14" font-weight="400" fill="#233b45" text-anchor="middle">ParallelAgent · 汇合证据</text>
+<rect x="296" y="385" width="226" height="59" rx="9" fill="white" stroke="#bacbcf"/>
+<text x="409.0" y="410" font-size="19" font-weight="620" fill="#145b53" text-anchor="middle">审批与自愈</text>
+<text x="409.0" y="431" font-size="14" font-weight="400" fill="#233b45" text-anchor="middle">Remediation · 工具前判定</text>
+<rect x="560" y="385" width="226" height="59" rx="9" fill="white" stroke="#bacbcf"/>
+<text x="673.0" y="410" font-size="19" font-weight="620" fill="#145b53" text-anchor="middle">复检循环</text>
+<text x="673.0" y="431" font-size="14" font-weight="400" fill="#233b45" text-anchor="middle">LoopAgent · 验证业务恢复</text>
+<rect x="824" y="385" width="240" height="59" rx="9" fill="white" stroke="#bacbcf"/>
+<text x="944.0" y="410" font-size="19" font-weight="620" fill="#145b53" text-anchor="middle">报告与通知</text>
+<text x="944.0" y="431" font-size="14" font-weight="400" fill="#233b45" text-anchor="middle">Reporter · 固化 RCA</text>
+<path d="M258 414h34" fill="none" stroke="#465f6c" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#ar)"/>
+<path d="M522 414h34" fill="none" stroke="#465f6c" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#ar)"/>
+<path d="M786 414h34" fill="none" stroke="#465f6c" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#ar)"/>
+<rect x="32" y="460" width="475" height="76" rx="9" fill="white" stroke="#b7cfc7"/>
+<text x="50" y="488" font-size="18" font-weight="620" fill="#145b53" text-anchor="start">/workspace 持久卷</text>
+<text x="50" y="514" font-size="15" font-weight="400" fill="#233b45" text-anchor="start">Session DB、检查点、审批引用和 report.md</text>
+<rect x="527" y="460" width="537" height="76" rx="9" fill="white" stroke="#b7cfc7"/>
+<text x="545" y="488" font-size="18" font-weight="620" fill="#145b53" text-anchor="start">BeforeToolCallback、伴生 MCP 与本地技能</text>
+<text x="545" y="514" font-size="15" font-weight="400" fill="#233b45" text-anchor="start">Prometheus、K8s、ELK/Loki、IM 工具和排障手册</text>
+<rect x="14" y="598" width="1072" height="71" rx="12" fill="#fff6e8" stroke="#e8cda5"/>
+<text x="34" y="628" font-size="20" font-weight="650" fill="#805a22" text-anchor="start">AX 零信任出口网关</text>
+<text x="34" y="650" font-size="16" font-weight="400" fill="#714d25" text-anchor="start">核验工作负载身份　→　核对目的服务和动作　→　向上游注入凭据　→　返回结果与审计 ID</text>
+<path d="M600 561V594" fill="none" stroke="#465f6c" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#ar)"/>
+<text x="612" y="584" font-size="14" font-weight="400" fill="#435c60" text-anchor="start">模型与工具请求</text>
+<path d="M1064 202H1093V634H1085" fill="none" stroke="#465f6c" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#ar)" stroke-dasharray="5 4"/>
+<rect x="28" y="715" width="303" height="59" rx="9" fill="white" stroke="#bacbcf"/>
+<text x="179.5" y="740" font-size="19" font-weight="620" fill="#233b45" text-anchor="middle">模型推理 API</text>
+<text x="179.5" y="761" font-size="14" font-weight="400" fill="#233b45" text-anchor="middle">Claude · DeepSeek · Gemini 等</text>
+<rect x="385" y="715" width="341" height="59" rx="9" fill="white" stroke="#bacbcf"/>
+<text x="555.5" y="740" font-size="19" font-weight="620" fill="#233b45" text-anchor="middle">生产与观测服务</text>
+<text x="555.5" y="761" font-size="14" font-weight="400" fill="#233b45" text-anchor="middle">Prometheus · K8s API · ELK / Loki</text>
+<rect x="776" y="715" width="296" height="59" rx="9" fill="white" stroke="#bacbcf"/>
+<text x="924.0" y="740" font-size="19" font-weight="620" fill="#233b45" text-anchor="middle">通知与归档</text>
+<text x="924.0" y="761" font-size="14" font-weight="400" fill="#233b45" text-anchor="middle">飞书 / 钉钉 · Jira / Confluence</text>
+<path d="M548 669V692H179V712" fill="none" stroke="#465f6c" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#ar)"/>
+<path d="M548 692V712" fill="none" stroke="#465f6c" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#ar)"/>
+<path d="M548 692H924V712" fill="none" stroke="#465f6c" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#ar)"/>
+</g></svg>

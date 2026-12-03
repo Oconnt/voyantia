@@ -1,0 +1,16 @@
+{
+  "source": "demo",
+  "as_of": "2026-11-30T12:00:00Z",
+  "services": {
+    "checkout": {
+      "runbook": "检查 5xx、请求量和 P95 延迟，再检查连接池使用率、数据库连接数及锁等待。核对发布前后的变化。若需回滚，由值班人员评估兼容性并观察错误率与延迟是否恢复。",
+      "observations": [
+        {"time":"2026-11-30T11:35:00Z","kind":"metric","summary":"发布前 5xx 占比 0.2%，P95 延迟 160 ms。"},
+        {"time":"2026-11-30T11:40:00Z","kind":"change","summary":"checkout 发布 v1.18.0，数据库连接池上限由 80 降至 20。"},
+        {"time":"2026-11-30T11:44:00Z","kind":"log","summary":"checkout 多次记录 database connection pool wait timeout。"},
+        {"time":"2026-11-30T11:46:00Z","kind":"alert","summary":"CheckoutHighErrorRate 告警触发，过去 5 分钟 5xx 占比 8.1%。"},
+        {"time":"2026-11-30T11:48:00Z","kind":"metric","summary":"P95 延迟 2.4 s，请求量约 120 req/s，与发布前接近。"}
+      ]
+    }
+  }
+}

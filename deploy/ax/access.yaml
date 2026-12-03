@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: voyantia-control, namespace: voyantia-system}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: voyantia-sandbox, namespace: voyantia-tasks}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: voyantia-lifecycle, namespace: voyantia-tasks}
+rules:
+  - apiGroups: ['']
+    resources: [pods, persistentvolumeclaims]
+    verbs: [get, create, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: voyantia-lifecycle, namespace: voyantia-tasks}
+subjects: [{kind: ServiceAccount, name: voyantia-control, namespace: voyantia-system}]
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: voyantia-lifecycle}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: voyantia-workload-identity}
+rules:
+  - apiGroups: [authentication.k8s.io]
+    resources: [tokenreviews]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: voyantia-workload-identity}
+subjects: [{kind: ServiceAccount, name: voyantia-control, namespace: voyantia-system}]
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: voyantia-workload-identity}

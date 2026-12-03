@@ -1,0 +1,13 @@
+{
+  "services": {
+    "checkout": {
+      "owner": "commerce-sre",
+      "runbook": "https://runbooks.example.com/checkout",
+      "checks": [
+        "比较告警前后的 5xx 比例、流量和 P95 延迟。",
+        "检查近期发布、数据库连接池耗尽、锁等待及下游服务健康。",
+        "观察 5xx 比例下降和 P95 恢复，同时确认流量没有异常下跌。"
+      ]
+    }
+  }
+}

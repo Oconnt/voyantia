@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: voyantia-system
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: voyantia-tasks
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

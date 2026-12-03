@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="975" viewBox="0 0 1480 975" role="img"><title>Voyantia 项目架构</title><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#547577"/></marker></defs><rect width="100%" height="100%" fill="#f7f9f6"/><g font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<text x="48" y="64" font-size="38" font-weight="650" fill="#243c40" text-anchor="start">Voyantia  /  项目架构</text>
+<text x="48" y="101" font-size="21" font-weight="400" fill="#243c40" text-anchor="start">Gateway 分发标准事件，工作线程按 Agent ID 消费队列。同步交互直接调用绑定的 Agent。</text>
+<text x="48" y="160" font-size="23" font-weight="650" fill="#136658" text-anchor="start">网关事件投递</text>
+<rect x="48" y="176" width="315" height="105" rx="12" fill="white" stroke="#d0dcd8"/>
+<text x="63" y="208" font-size="21" font-weight="650" fill="#136658" text-anchor="start">Gateway 接入</text>
+<text x="63" y="237" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">Webhook、WebSocket 与服务模板</text>
+<text x="63" y="262" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">转换为告警或业务消息</text>
+<path d="M366 229 h31" fill="none" stroke="#547577" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="404" y="176" width="315" height="105" rx="12" fill="white" stroke="#d0dcd8"/>
+<text x="419" y="208" font-size="21" font-weight="650" fill="#136658" text-anchor="start">定向事件队列</text>
+<text x="419" y="237" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">指定目标或从可用 Agent 随机选择</text>
+<text x="419" y="262" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">按事件去重并保存目标 ID</text>
+<path d="M722 229 h31" fill="none" stroke="#547577" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="760" y="176" width="315" height="105" rx="12" fill="white" stroke="#d0dcd8"/>
+<text x="775" y="208" font-size="21" font-weight="650" fill="#136658" text-anchor="start">Agent 工作线程</text>
+<text x="775" y="237" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">按目标 Agent ID 领取事件</text>
+<text x="775" y="262" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">处理告警研判或业务消息</text>
+<path d="M1078 229 h31" fill="none" stroke="#547577" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="1116" y="176" width="315" height="105" rx="12" fill="white" stroke="#d0dcd8"/>
+<text x="1131" y="208" font-size="21" font-weight="650" fill="#136658" text-anchor="start">事故记录与报告</text>
+<text x="1131" y="237" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">保存证据、报告、业务回复与状态</text>
+<text x="1131" y="262" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">Dashboard / API 查询与重试</text>
+<text x="48" y="339" font-size="23" font-weight="650" fill="#405b93" text-anchor="start">管理员对话</text>
+<rect x="48" y="355" width="315" height="105" rx="12" fill="white" stroke="#d0dcd8"/>
+<text x="63" y="387" font-size="21" font-weight="650" fill="#405b93" text-anchor="start">Dashboard 对话页</text>
+<text x="63" y="416" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">选择目标 Agent，发送运维问题</text>
+<text x="63" y="441" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">页面携带最近最多 10 轮上下文</text>
+<path d="M366 408 h31" fill="none" stroke="#547577" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="404" y="355" width="315" height="105" rx="12" fill="white" stroke="#d0dcd8"/>
+<text x="419" y="387" font-size="21" font-weight="650" fill="#405b93" text-anchor="start">受保护的聊天接口</text>
+<text x="419" y="416" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">校验管理员会话与目标 Agent</text>
+<text x="419" y="441" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">加载当前已启用的模型和技能</text>
+<path d="M722 408 h31" fill="none" stroke="#547577" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="760" y="355" width="315" height="105" rx="12" fill="white" stroke="#d0dcd8"/>
+<text x="775" y="387" font-size="21" font-weight="650" fill="#405b93" text-anchor="start">Go ADK 对话 Runner</text>
+<text x="775" y="416" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">为本次请求创建内存会话</text>
+<text x="775" y="441" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">可调用已配置的指标与日志工具</text>
+<path d="M1078 408 h31" fill="none" stroke="#547577" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="1116" y="355" width="315" height="105" rx="12" fill="white" stroke="#d0dcd8"/>
+<text x="1131" y="387" font-size="21" font-weight="650" fill="#405b93" text-anchor="start">返回文本回复</text>
+<text x="1131" y="416" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">前端排版并支持继续追问</text>
+<text x="1131" y="441" font-size="16" font-weight="400" fill="#243c40" text-anchor="start">独立于定向事件队列的启停状态</text>
+<text x="48" y="524" font-size="25" font-weight="650" fill="#243c40" text-anchor="start">代码分层与依赖</text>
+<rect x="48" y="545" width="1384" height="55" rx="12" fill="#fff" stroke="#d0dcd8"/>
+<text x="65" y="580" font-size="20" font-weight="620" fill="#243c40" text-anchor="start">交互与接入层</text>
+<text x="275" y="580" font-size="18" font-weight="400" fill="#526b6e" text-anchor="start">gateway/  ·  cmd/aiops/</text>
+<text x="598" y="580" font-size="18" font-weight="400" fill="#243c40" text-anchor="start">Go HTTP 网关、管理控制台、鉴权、专属接入、Agent 生命周期与 CLI</text>
+<rect x="48" y="611" width="1384" height="55" rx="12" fill="#fff" stroke="#d0dcd8"/>
+<text x="65" y="646" font-size="20" font-weight="620" fill="#243c40" text-anchor="start">智能体编排层</text>
+<text x="275" y="646" font-size="18" font-weight="400" fill="#526b6e" text-anchor="start">orchestration/</text>
+<text x="598" y="646" font-size="18" font-weight="400" fill="#243c40" text-anchor="start">Go ADK Agent、事故研判、证据引用校验、工作线程、对话 Runner</text>
+<rect x="48" y="677" width="1384" height="55" rx="12" fill="#fff" stroke="#d0dcd8"/>
+<text x="65" y="712" font-size="20" font-weight="620" fill="#243c40" text-anchor="start">工具与技能层</text>
+<text x="275" y="712" font-size="18" font-weight="400" fill="#526b6e" text-anchor="start">skills/</text>
+<text x="598" y="712" font-size="18" font-weight="400" fill="#243c40" text-anchor="start">Prometheus 指标、Loki 日志统计、服务手册、SKILL.md、Skill 转 ADK Tool</text>
+<rect x="48" y="743" width="1384" height="55" rx="12" fill="#fff" stroke="#d0dcd8"/>
+<text x="65" y="778" font-size="20" font-weight="620" fill="#243c40" text-anchor="start">状态与记忆层</text>
+<text x="275" y="778" font-size="18" font-weight="400" fill="#526b6e" text-anchor="start">state/</text>
+<text x="598" y="778" font-size="18" font-weight="400" fill="#243c40" text-anchor="start">SQLite、内存后端、自定义后端注册；保存事故、租约、证据、报告与变更</text>
+<rect x="48" y="809" width="1384" height="55" rx="12" fill="#edf1f9" stroke="#d0dcd8"/>
+<text x="65" y="844" font-size="20" font-weight="620" fill="#243c40" text-anchor="start">模型适配模块</text>
+<text x="275" y="844" font-size="18" font-weight="400" fill="#526b6e" text-anchor="start">model/</text>
+<text x="598" y="844" font-size="18" font-weight="400" fill="#243c40" text-anchor="start">向编排层提供统一 LLM 接口，适配 Gemini、Anthropic、OpenAI 及兼容协议</text>
+<text x="50" y="921" font-size="18" font-weight="650" fill="#136658" text-anchor="start">存储边界</text>
+<text x="168" y="921" font-size="18" font-weight="400" fill="#243c40" text-anchor="start">控制配置由网关写入 AIOPS_CONTROL_FILE；聊天上下文由页面携带，事故与发布变更由 state 后端保存。</text>
+</g></svg>

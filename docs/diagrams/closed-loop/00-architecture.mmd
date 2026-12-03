@@ -1,0 +1,31 @@
+flowchart TB
+  A["外部事件<br/>Alertmanager · PagerDuty · 业务服务"]
+  B["Voyantia 接入 Gateway<br/>Webhook / WebSocket · 鉴权与分配"]
+  subgraph CP["AX Control Plane · Kubernetes"]
+    C["AX API Server / Scheduler<br/>任务与工作区 · 配额与调度"]
+    D["Lifecycle Manager<br/>创建 · 挂起 · 恢复 · 回收"]
+    S[("平台状态库<br/>任务 · 审批 · 动作 · 待投递项")]
+    N["审批控制器 / 常驻投递器"]
+    C --> D
+    D --- S
+    S --- N
+  end
+  subgraph SB["隔离沙箱 Pod"]
+    R["Go ADK Runner · SequentialAgent<br/>并行诊断 → 审批与处置 → 复检循环 → Reporter"]
+    T["BeforeToolCallback 与伴生 MCP<br/>指标 · 日志 · K8s · IM 工具"]
+    P[("/workspace 持久卷<br/>Session DB · 检查点 · 审批引用 · report.md")]
+    R --> T
+    R --- P
+  end
+  X["AX 零信任出口网关<br/>核验工作负载与目标 · 注入凭据 · 审计"]
+  M["模型与内网服务<br/>大模型 API · Prometheus · K8s · ELK/Loki"]
+  I["飞书 / 钉钉 · 审批与通知<br/>Jira / Confluence · 工单与 RCA"]
+  A --> B --> C
+  D -->|生命周期调和| R
+  R -->|检查点与执行记录| S
+  T -->|工具请求| X
+  R -->|模型请求| X
+  N -->|外部投递| X
+  X --> M
+  X --> I
+  I -.->|审批决定| N

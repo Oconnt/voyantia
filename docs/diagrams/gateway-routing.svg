@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="850" viewBox="0 0 1160 850" role="img" aria-labelledby="title desc">
+<title id="title">Gateway 事件投递架构</title><desc id="desc">Webhook、WebSocket 和自定义服务统一形成事件。网关校验指定目标或随机选择可用 Agent，持久化归属后返回回执。目标工作线程生成告警报告或业务回复。</desc>
+<defs><marker id="head" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7Z" fill="#557472"/></marker></defs>
+<rect width="1160" height="850" fill="#f5f8f7"/><g font-family="PingFang SC, Microsoft YaHei, sans-serif">
+<text x="56" y="61" font-size="37" fill="#183a3c" font-weight="650" text-anchor="start">Gateway 事件投递架构</text>
+<rect x="54" y="102" width="334" height="74" rx="12" fill="#fff" stroke="#c2d2ce" stroke-width="1.4"/>
+<text x="221.0" y="132" font-size="22" fill="#193b3f" font-weight="600" text-anchor="middle">Webhook</text>
+<text x="221.0" y="158" font-size="16" fill="#193b3f" font-weight="400" text-anchor="middle">标准 JSON 或 Alertmanager v4</text>
+<rect x="413" y="102" width="334" height="74" rx="12" fill="#fff" stroke="#c2d2ce" stroke-width="1.4"/>
+<text x="580.0" y="132" font-size="22" fill="#193b3f" font-weight="600" text-anchor="middle">WebSocket</text>
+<text x="580.0" y="158" font-size="16" fill="#193b3f" font-weight="400" text-anchor="middle">一个 JSON 文本帧提交一条事件</text>
+<rect x="772" y="102" width="334" height="74" rx="12" fill="#fff" stroke="#c2d2ce" stroke-width="1.4"/>
+<text x="939.0" y="132" font-size="22" fill="#193b3f" font-weight="600" text-anchor="middle">自定义服务 Webhook</text>
+<text x="939.0" y="158" font-size="16" fill="#193b3f" font-weight="400" text-anchor="middle">按服务令牌鉴权，套用提示词模板</text>
+<path d="M221 176 V203 H939 V176" fill="none" stroke="#557472" stroke-width="2" stroke-linejoin="round"/>
+<path d="M580 176 V227" fill="none" stroke="#557472" stroke-width="2" stroke-linejoin="round" marker-end="url(#head)"/>
+<rect x="226" y="230" width="708" height="76" rx="12" fill="#153e40" stroke="#153e40" stroke-width="1.4"/>
+<text x="580.0" y="260" font-size="22" fill="#fff" font-weight="600" text-anchor="middle">Gateway 统一事件</text>
+<text x="580.0" y="286" font-size="16" fill="#fff" font-weight="400" text-anchor="middle">校验 ID、来源和类型，统一使用 UTC 发生时间，可携带目标和数据</text>
+<path d="M580 306 V332 H313 V354" fill="none" stroke="#557472" stroke-width="2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M580 332 H847 V354" fill="none" stroke="#557472" stroke-width="2" stroke-linejoin="round" marker-end="url(#head)"/>
+<rect x="64" y="357" width="498" height="76" rx="12" fill="#e3f4ec" stroke="#9bbfac" stroke-width="1.4"/>
+<text x="313.0" y="387" font-size="22" fill="#193b3f" font-weight="600" text-anchor="middle">指定 Agent</text>
+<text x="313.0" y="413" font-size="16" fill="#193b3f" font-weight="400" text-anchor="middle">校验目标及协议开关，目标停止时仍可积压</text>
+<rect x="598" y="357" width="498" height="76" rx="12" fill="#e7f0f9" stroke="#a9c1d8" stroke-width="1.4"/>
+<text x="847.0" y="387" font-size="22" fill="#193b3f" font-weight="600" text-anchor="middle">随机 Agent</text>
+<text x="847.0" y="413" font-size="16" fill="#193b3f" font-weight="400" text-anchor="middle">仅选运行中且已开启对应协议的 Agent，无候选返回 503</text>
+<path d="M313 433 V465 H847 V433" fill="none" stroke="#557472" stroke-width="2" stroke-linejoin="round"/>
+<path d="M580 465 V493" fill="none" stroke="#557472" stroke-width="2" stroke-linejoin="round" marker-end="url(#head)"/>
+<rect x="186" y="496" width="788" height="80" rx="12" fill="#fff" stroke="#c2d2ce" stroke-width="1.4"/>
+<text x="580.0" y="526" font-size="22" fill="#193b3f" font-weight="600" text-anchor="middle">按事件键去重，保存事件与 Agent 归属</text>
+<text x="580.0" y="552" font-size="16" fill="#193b3f" font-weight="400" text-anchor="middle">入队提交后返回 202、incident_id 和实际 agent_id，重发沿用首次分配。</text>
+<path d="M580 576 V608 H313 V628" fill="none" stroke="#557472" stroke-width="2" stroke-linejoin="round" marker-end="url(#head)"/>
+<path d="M580 608 H847 V628" fill="none" stroke="#557472" stroke-width="2" stroke-linejoin="round" marker-end="url(#head)"/>
+<rect x="64" y="631" width="498" height="76" rx="12" fill="#fff" stroke="#c2d2ce" stroke-width="1.4"/>
+<text x="313.0" y="661" font-size="22" fill="#193b3f" font-weight="600" text-anchor="middle">alert · 告警研判</text>
+<text x="313.0" y="687" font-size="16" fill="#193b3f" font-weight="400" text-anchor="middle">目标 Agent 领取事件，采集证据并保存研判报告</text>
+<rect x="598" y="631" width="498" height="76" rx="12" fill="#fff" stroke="#c2d2ce" stroke-width="1.4"/>
+<text x="847.0" y="661" font-size="22" fill="#193b3f" font-weight="600" text-anchor="middle">message · 业务交互</text>
+<text x="847.0" y="687" font-size="16" fill="#193b3f" font-weight="400" text-anchor="middle">目标 Agent 调用模型和所选技能，保存任务回复</text>
+<text x="580" y="750" font-size="18" fill="#183a3c" font-weight="400" text-anchor="middle">在 Dashboard 的「事故查询」中查看结果，或按 incident_id 查询 API。</text>
+<path d="M54 782 H1106" stroke="#cbd9d4"/>
+<text x="56" y="818" font-size="18" fill="#136658" font-weight="600" text-anchor="start">兼容同步调用</text>
+<text x="203" y="818" font-size="17" fill="#183a3c" font-weight="400" text-anchor="start">原自定义服务地址直接与绑定 Agent 对话，HTTP 200 返回 reply。</text>
+</g></svg>

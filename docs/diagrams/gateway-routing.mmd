@@ -1,0 +1,18 @@
+flowchart TB
+  http["Webhook · 标准 JSON 或 Alertmanager v4"]
+  ws["WebSocket · 每帧一个标准事件"]
+  svc["自定义服务 · 业务 JSON 与提示词模板"]
+  event["Gateway · 鉴权、校验、规范化为事件（含 UTC 发生时间）"]
+  http --> event
+  ws --> event
+  svc -->|异步投递地址| event
+  event -->|指定 agent_id 或服务绑定| fixed["校验目标 Agent 与协议开关<br/>允许目标停止时排队"]
+  event -->|未指定| random["从运行中且开启对应协议的 Agent 中随机选择"]
+  random -->|新事件没有候选| retry["503 · 稍后重试"]
+  fixed --> queue["定向队列 · 以事件键去重并保存 agent_id<br/>提交后返回 202、incident_id 和实际 agent_id"]
+  random --> queue
+  queue -->|目标 Agent 领取 alert| alert["收集证据并生成研判报告"]
+  queue -->|目标 Agent 领取 message| message["使用 Agent 的模型和技能生成回复"]
+  alert --> result["存储结果 · 在事故查询或 API 查看"]
+  message --> result
+  svc -.->|原同步地址| chat["绑定 Agent 直接对话 · HTTP 200 返回 reply"]

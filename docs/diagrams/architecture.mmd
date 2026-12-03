@@ -1,0 +1,41 @@
+flowchart TB
+  subgraph gateway["交互与接入层 · gateway / cmd/aiops"]
+    ingress["Webhook / WebSocket / 自定义服务"]
+    dashboard["Dashboard / 管理会话 / OAuth 内省"]
+    chat["按 Agent ID 的对话接口"]
+    cli["CLI 快照排障"]
+    conf["控制配置文件"]
+    dashboard --> chat
+    dashboard -->|生命周期、模型与技能配置| conf
+  end
+  subgraph orchestration["智能体编排层 · orchestration"]
+    worker["各 Agent 的事故工作线程"]
+    investigation["SREAgent 证据采集与研判"]
+    runner["ADK 对话 Runner / 请求级内存会话"]
+    worker --> investigation
+  end
+  subgraph skills["工具与技能层 · skills"]
+    evidence["指标 / 日志统计 / 服务手册 / 快照"]
+    docs["已选 SKILL.md / 自定义 Skill 转 Tool"]
+  end
+  subgraph state["状态与记忆层 · state"]
+    store["SQLite / 内存 / 注册的自定义后端"]
+  end
+  llm["model · Gemini / Anthropic / OpenAI 及兼容协议"]
+  ingress --> router["标准事件：指定目标或随机选择可用 Agent"]
+  router -->|去重并持久保存归属| store
+  ingress -->|兼容同步服务| runner
+  worker -->|业务消息| runner
+  runner -->|异步消息回复| store
+  store -->|按已保存的 Agent ID 领取| worker
+  investigation -->|证据与报告| store
+  dashboard -->|查询事故、证据与报告| store
+  chat -->|当前会话上下文| runner
+  runner --> evidence
+  runner --> docs
+  investigation --> evidence
+  investigation --> docs
+  investigation --> llm
+  runner --> llm
+  cli --> evidence
+  cli -->|模型问答模式| llm

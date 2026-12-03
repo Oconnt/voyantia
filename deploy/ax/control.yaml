@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: voyantia-control, namespace: voyantia-system}
+spec:
+  accessModes: [ReadWriteOncePod]
+  resources: {requests: {storage: 5Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: voyantia-control, namespace: voyantia-system}
+spec:
+  selector: {app: voyantia-control}
+  ports: [{name: https, port: 8080, targetPort: https}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: voyantia-control, namespace: voyantia-system}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: voyantia-control}}
+  template:
+    metadata: {labels: {app: voyantia-control}}
+    spec:
+      serviceAccountName: voyantia-control
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: control
+          image: registry.example.com/voyantia@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          args: [-serve, /etc/voyantia/services.json]
+          ports: [{name: https, containerPort: 8080}]
+          envFrom: [{secretRef: {name: voyantia-controller-secrets}}]
+          env:
+            - {name: AIOPS_AX_CONFIG, value: /etc/voyantia/ax.json}
+            - {name: AIOPS_ADDR, value: ':8080'}
+            - {name: AIOPS_DB, value: /var/lib/voyantia/incidents.db}
+            - {name: AIOPS_CONTROL_FILE, value: /var/lib/voyantia/settings.json}
+          readinessProbe: {httpGet: {path: /readyz, port: https, scheme: HTTPS}}
+          livenessProbe: {httpGet: {path: /healthz, port: https, scheme: HTTPS}}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /etc/voyantia, readOnly: true}
+            - {name: tls, mountPath: /var/run/ax-tls, readOnly: true}
+            - {name: data, mountPath: /var/lib/voyantia}
+      volumes:
+        - {name: config, configMap: {name: voyantia-config}}
+        - {name: tls, secret: {secretName: voyantia-control-tls}}
+        - {name: data, persistentVolumeClaim: {claimName: voyantia-control}}

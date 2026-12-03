@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voyantia 值班工作台</title>
+<link rel="stylesheet" href="incidents.css">
+<main>
+<a href=".">返回管理控制台</a><h1>事故查询</h1>
+<form id="query">
+<label>服务 <input id="service" placeholder="全部服务"></label>
+<button>查询</button>
+</form>
+<p role="status" id="status"></p>
+<ul id="items"></ul>
+<button hidden id="more">下一页</button>
+<h2 hidden id="title">事故详情</h2>
+<section id="workflow" hidden aria-label="闭环任务">
+<h3 id="outcome"></h3><p id="summary"></p>
+<h3>处理进度</h3><ol id="timeline"></ol>
+<h3>通知与归档</h3><ul id="deliveries"></ul>
+<button type="button" id="refresh">刷新进度</button> <button type="button" hidden id="cancelTask">取消任务</button>
+</section>
+<details id="raw" hidden><summary>查看事故记录 JSON</summary><pre id="detail"></pre></details>
+</main>
+<script src="app.js" defer></script>
+</html>

@@ -1,0 +1,13 @@
+/aiops
+/.env
+/deploy/.env
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.db-shm
+*.db-wal
+/deploy/services.json
+/deploy/alertmanager.voyantia.token
+# Dashboard control file: stores model API keys in plaintext.
+/voyantia-control.json

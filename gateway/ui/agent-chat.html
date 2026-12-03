@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Agent 对话 · Voyantia</title><link rel="stylesheet" href="agent-chat.css"><script defer src="dashboard-api.js"></script><script defer src="agent-chat.js"></script></head>
+<body data-login="login.html?next=agent-chat">
+<aside id="sidebar">
+<div class="brand"><b aria-hidden="true">V</b>Voyantia</div>
+<button id="clear" disabled><span aria-hidden="true">＋</span> 新对话</button>
+<a class="back" href="./"><span aria-hidden="true">←</span> Agent 管理</a>
+<nav aria-label="选择 Agent"><h2>Agents</h2><div id="agents"></div></nav>
+</aside>
+<main>
+<header><button type="button" id="menu" aria-controls="sidebar" aria-expanded="false" aria-label="展开导航">☰</button><h1 id="name">Agent 对话</h1></header>
+<div id="scroll"><div class="column">
+<div id="welcome"><div class="symbol" aria-hidden="true">›_</div><h2>想排查什么问题？</h2></div>
+<div id="messages" role="log" aria-label="对话记录"></div>
+</div></div>
+<footer><div class="column"><p id="status" role="status">正在加载 Agent…</p>
+<form id="composer"><textarea id="question" rows="1" maxlength="8192" aria-label="消息" placeholder="询问 Agent，或粘贴告警和日志…" required></textarea>
+<div class="toolbar"><span id="model"></span><button id="send" disabled aria-label="发送消息" title="发送消息">↑</button><button id="stop" type="button" hidden aria-label="停止回复" title="停止回复">■</button></div></form>
+</div></footer>
+</main></body></html>

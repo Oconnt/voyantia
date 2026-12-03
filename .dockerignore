@@ -1,0 +1,16 @@
+**
+!go.mod
+!go.sum
+!cmd/
+!cmd/**
+!gateway/
+!gateway/**
+!orchestration/
+!orchestration/**
+!skills/
+!skills/**
+!state/
+!state/**
+
+!model/
+!model/**

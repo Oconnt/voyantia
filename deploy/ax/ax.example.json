@@ -1,0 +1,15 @@
+{
+  "tenant": "operations",
+  "namespace": "voyantia-tasks",
+  "control_namespace": "voyantia-system",
+  "image": "registry.example.com/voyantia@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "control_url": "https://voyantia-control.voyantia-system.svc:8080",
+  "ca_config_map": "voyantia-control-ca",
+  "storage_class": "",
+  "max_pods": 4,
+  "timeout_minutes": 240,
+  "model_hosts": ["generativelanguage.googleapis.com"],
+  "retain_workspace": false,
+  "rules": {},
+  "channels": {}
+}

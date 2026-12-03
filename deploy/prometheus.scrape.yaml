@@ -1,0 +1,10 @@
+# Merge the job and rule file into the existing Prometheus configuration.
+scrape_configs:
+  - job_name: voyantia
+    scheme: https
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/voyantia/metrics-token
+    static_configs:
+      - targets: ["voyantia.example.com"]

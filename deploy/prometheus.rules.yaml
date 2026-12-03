@@ -1,0 +1,18 @@
+groups:
+  - name: voyantia
+    rules:
+      - alert: VoyantiaUnavailable
+        expr: up{job="voyantia"} == 0
+        for: 2m
+        annotations:
+          summary: "Voyantia gateway or scrape authentication is unavailable"
+      - alert: VoyantiaQueueNearCapacity
+        expr: sum by (job, instance) (voyantia_incidents{state=~"queued|running"}) / on(job, instance) voyantia_queue_capacity > 0.8
+        for: 5m
+        annotations:
+          summary: "Voyantia incident queue is over 80% full"
+      - alert: VoyantiaInvestigationFailed
+        expr: voyantia_incidents{state="failed"} > 0
+        for: 5m
+        annotations:
+          summary: "Voyantia has failed investigations within its retention window"
