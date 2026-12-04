@@ -105,7 +105,7 @@ func (c *control) configureModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Action == "save" && req.Profile == nil || req.Action == "activate" && req.Profile != nil {
-		writeError(w, 400, "请先保存模型配置，再从列表启用")
+		writeError(w, 400, "请先保存模型，再到 Agent 的模型配置页启用")
 		return
 	}
 	c.mu.Lock()

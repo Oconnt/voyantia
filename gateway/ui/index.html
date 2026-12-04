@@ -29,13 +29,12 @@
 <div class="cards queue-counts"><article><label>等待研判</label><strong id="queued">—</strong></article><article><label>正在处理</label><strong id="processing">—</strong></article><article><label>失败事故</label><strong id="failed">—</strong></article></div>
 </section>
 <section hidden id="models">
-<div class="row model-toolbar"><h2>已保存的模型</h2><button id="addModel" class="primary" disabled>＋ 添加模型</button></div>
-<label>配置目标 Agent <select id="modelAgent"></select></label>
+<div class="row model-toolbar"><h2>模型列表</h2><button id="addModel" class="primary" disabled>＋ 添加模型</button></div>
 <ul id="modelList" aria-label="模型配置"></ul>
 <p id="modelEmpty" hidden>尚未保存模型。</p>
 <template id="modelCard"><li class="model-card">
 <div class="model-info"><span class="model-icon" aria-hidden="true"></span><div><h3></h3><p class="model-provider"></p><small class="model-endpoint"></small></div></div>
-<div class="model-actions"><span class="model-active" hidden>使用中</span><button data-model-action="test">测试连接</button><button data-model-action="edit">编辑</button><button data-model-action="activate">启用</button></div>
+<div class="model-actions"><button data-model-action="test">测试连接</button><button data-model-action="edit">编辑</button></div>
 <p class="model-feedback" role="status"></p></li></template>
 <form class="panel" id="modelForm" hidden><h2 id="modelFormTitle">添加模型</h2>
 <fieldset id="modelFields">
@@ -46,7 +45,7 @@
 <label>API Key<input id="modelKey" type="password" autocomplete="new-password"></label>
 <label>自定义服务地址<input id="modelURL" type="url" placeholder="留空使用厂商默认地址"></label>
 </div>
-<p>测试连接会发送一次简短的模型请求。保存后，可在列表中启用。</p>
+<p>测试连接会发送一次简短的模型请求。</p>
 <div class="actions"><button type="submit" value="test">测试连接</button><button class="primary" type="submit" value="save">保存</button><button type="button" id="cancelModel">取消</button></div>
 </fieldset><p id="modelResult" class="model-feedback" role="status" aria-live="polite" aria-atomic="true"></p></form></section>
 <section hidden id="skills">

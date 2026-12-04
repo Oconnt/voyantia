@@ -12,11 +12,10 @@
 .model-toolbar{margin-bottom:16px}
 #modelList{list-style:none;padding:0;display:grid;gap:10px}
 .model-card{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:white;border:1px solid var(--line);border-radius:10px;padding:16px 18px}
-.model-card.is-active{border-color:var(--teal);box-shadow:inset 3px 0 var(--teal)}
 .model-info,.model-actions{display:flex;align-items:center;gap:10px}
 .model-info{min-width:0;flex:1 1 230px;overflow-wrap:anywhere}
 .model-icon{display:grid;place-items:center;flex:0 0 40px;height:40px;border-radius:10px;background:#e5f1ef;color:#285750;font-weight:650}
-.model-actions{flex-wrap:wrap}.model-active{color:#007869;font-weight:600}
+.model-actions{flex-wrap:wrap}
 .model-card .model-feedback:not(:empty){flex-basis:100%;margin:0}.model-card .model-feedback:empty{display:none}
 #modelEmpty{margin:12px 0 20px}
 

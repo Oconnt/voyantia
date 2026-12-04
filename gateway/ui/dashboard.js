@@ -117,10 +117,6 @@ function renderAgents() {
   }
   $("noAgents").hidden=!!entries.length;
   $("newAgent").disabled=false;
-  const target=$("modelAgent"), previous=target.value;
-  target.replaceChildren(...entries.map(([id,a])=>new Option(a.name,id)));
-  if(data.agents[previous]) target.value=previous;
-  else if(data.agents[data.config.primary_agent_id || "sre"]) target.value=data.config.primary_agent_id || "sre";
 }
 document.addEventListener("click",event=>{
   const open=$("agents").querySelector("details[open]");
@@ -133,7 +129,6 @@ document.addEventListener("keydown",event=>{
     open.querySelector("summary").focus();
   }
 });
-$("modelAgent").onchange=renderModels;
 $("add").onclick=()=>editor();
 $("cancel").onclick=()=>$("editor").hidden=true;
 $("editor").onsubmit=handle(async()=>{
@@ -214,9 +209,6 @@ let editingModel = "", modelRevision;
 function renderModels() {
   const entries = Object.entries(data.config.models || {}).sort(([,a],[,b]) => a.name.localeCompare(b.name));
   if (data.environment_model) entries.unshift(["env",{name:data.environment_model}]);
-  const agentID = $("modelAgent").value;
-  const target = data.agents[agentID];
-  const active = target?.model ? target.active_model || "env" : "";
   const list = $("modelList");
   list.replaceChildren();
   for (const [id, profile] of entries) {
@@ -226,24 +218,17 @@ function renderModels() {
     card.querySelector(".model-icon").textContent = provider.slice(0,1);
     card.querySelector(".model-provider").textContent = provider;
     card.querySelector(".model-endpoint").textContent = profile.base_url || (id === "env" ? "从环境变量加载" : "厂商默认地址");
-    const pending = id === active && target?.model_changes_pending;
-    if (pending) card.querySelector(".model-active").textContent = "待启用 · 当前使用 " + target.model;
-    card.classList.toggle("is-active", id === active);
-    card.querySelector(".model-active").hidden = id !== active;
-    for (const button of card.querySelectorAll("button")) {
-      const action = button.dataset.modelAction;
-      button.hidden = (action === "edit" && id === "env") || (action === "activate" && (!target || (id === active && !pending)));
-      button.onclick = () => {
-        if (action === "edit") { openModel(id); return; }
-        const payload = {action,revision:data.config.revision};
-        if(action==="activate") payload.agent_id=agentID;
-        if (id !== "env") payload.id = id;
-        runModelAction(payload, profile.name, card.querySelector(".model-feedback"));
-      };
-    }
+    const edit = card.querySelector('[data-model-action="edit"]');
+    edit.hidden = id === "env";
+    edit.onclick = () => openModel(id);
+    card.querySelector('[data-model-action="test"]').onclick = () => {
+      const payload = {action:"test", revision:data.config.revision};
+      if (id !== "env") payload.id = id;
+      return runModelAction(payload, profile.name, card.querySelector(".model-feedback"));
+    };
     list.append(card);
   }
-  $("modelEmpty").hidden = entries.some(([id]) => id !== "env");
+  $("modelEmpty").hidden = entries.length > 0;
   $("addModel").disabled = false;
 }
 function feedback(target,state,message) {
@@ -292,7 +277,7 @@ $("modelForm").onsubmit = handle(async event => {
   await runModelAction(payload,profile.name,$("modelResult"));
 });
 async function runModelAction(payload,name,target) {
-  const controls = [...$("modelList").querySelectorAll("button"), $("modelAgent"), $("addModel"), $("modelFields"), $("refresh")];
+  const controls = [...$("modelList").querySelectorAll("button"), $("addModel"), $("modelFields"), $("refresh")];
   controls.forEach(el => el.disabled = true);
   feedback(target,"pending",payload.action === "save" ? "正在保存模型配置…" : "正在测试 " + name + " 的连接…");
   try {
@@ -303,9 +288,9 @@ async function runModelAction(payload,name,target) {
     }
     closeModel();
     await refresh();
-    notice(payload.action === "save" ? "已保存 " + name : "已切换到 " + name);
+    notice("已保存 " + name);
   } catch (error) {
-    feedback(target,"error",(payload.action === "test" ? "连接测试失败：" : payload.action === "save" ? "模型保存失败：" : "模型切换失败：") + error.message);
+    feedback(target,"error",(payload.action === "test" ? "连接测试失败：" : "模型保存失败：") + error.message);
   } finally {
     controls.forEach(el => el.disabled = false);
   }
