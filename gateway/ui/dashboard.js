@@ -49,7 +49,14 @@ for(const key of ruleNames) {
 }
 function showDashboardTab() {
   const fragment = location.hash.slice("#tab-".length);
-  const tab = location.hash.startsWith("#tab-") && Object.hasOwn(titles, fragment) ? fragment : "overview";
+  const market = location.hash === "#tab-skills-market";
+  const tab = market ? "skills" : location.hash.startsWith("#tab-") && Object.hasOwn(titles, fragment) ? fragment : "overview";
+  $("skillMarket").hidden = !market;
+  $("mySkills").hidden = market;
+  for (const [id, active] of [["mySkillsLink", !market], ["marketLink", market]]) {
+    if (active) $(id).setAttribute("aria-current", "page");
+    else $(id).removeAttribute("aria-current");
+  }
   for (const link of document.querySelectorAll("nav [data-tab]")) {
     const active = link.dataset.tab === tab;
     $(link.dataset.tab).hidden = !active;

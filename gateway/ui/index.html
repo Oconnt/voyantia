@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Voyantia · Agent 控制台</title><link rel="stylesheet" href="dashboard.css"><script defer src="dashboard-api.js"></script><script defer src="dashboard.js"></script></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Voyantia · Agent 控制台</title><link rel="stylesheet" href="dashboard.css"><script defer src="dashboard-api.js"></script><script defer src="dashboard.js"></script><script defer src="skill-market.js"></script></head>
 <body><aside><a class="brand" href="./"><b>V</b> Voyantia</a>
 <nav aria-label="管理">
 <a href="./#tab-overview" data-tab="overview" aria-current="page">Agent 管理</a>
@@ -49,6 +49,8 @@
 <div class="actions"><button type="submit" value="test">测试连接</button><button class="primary" type="submit" value="save">保存</button><button type="button" id="cancelModel">取消</button></div>
 </fieldset><p id="modelResult" class="model-feedback" role="status" aria-live="polite" aria-atomic="true"></p></form></section>
 <section hidden id="skills">
+<div class="skill-views" aria-label="技能视图"><a id="mySkillsLink" href="#tab-skills">我的技能</a><a id="marketLink" href="#tab-skills-market">技能市场</a></div>
+<div id="mySkills">
 <div class="skillbar"><input type="search" id="skillSearch" aria-label="搜索技能" placeholder="搜索名称或适用场景"><button id="createSkill" disabled class="primary">创建技能</button><button id="importSkill" disabled>导入 SKILL.md</button><input hidden id="skillFile" type="file" accept=".md,text/markdown"></div>
 <div class="panel"><h2>已安装</h2><ul class="skillgrid" id="installed"></ul></div>
 <div class="panel"><h2>内置技能库</h2><ul class="skillgrid" id="library"></ul></div>
@@ -56,6 +58,20 @@
 <p>name 是唯一标识，description 说明何时使用，第二个 --- 之后的 Markdown 正文写具体操作步骤。</p>
 <label>SKILL.md<textarea id="skillSource" rows="13" spellcheck="false" required></textarea></label>
 <div class="actions"><button class="primary">保存技能</button><button type="button" id="exportDocument">导出 SKILL.md</button><button type="button" id="closeDocument">取消</button><button type="button" id="removeDocument" class="danger">卸载</button></div></form>
+</div>
+<section id="skillMarket" class="panel" aria-labelledby="marketTitle" hidden>
+<div class="row"><h2 id="marketTitle">SkillsMP 技能市场</h2><a href="https://skillsmp.com/zh" target="_blank" rel="noopener noreferrer">打开官网 ↗</a></div>
+<form id="marketSearch" class="skillbar" role="search"><input id="marketQuery" type="search" aria-label="市场关键词" placeholder="搜索公开技能，如 prometheus" maxlength="120" value="prometheus" required><button class="primary" type="submit">搜索市场</button></form>
+<p id="marketStatus" role="status"></p>
+<ul id="marketResults" class="skillgrid" aria-label="市场搜索结果"></ul>
+<div id="marketPages" class="actions" hidden><button id="marketPrev">上一页</button><span id="marketPage"></span><button id="marketNext">下一页</button></div>
+</section>
+<template id="marketCard"><li><h3></h3><small class="market-meta"></small><p></p><div class="market-actions"><button type="button">预览并导入</button><a class="market-detail" target="_blank" rel="noopener noreferrer">市场详情 ↗</a><a class="market-source" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div></li></template>
+<dialog id="marketDialog" aria-labelledby="marketPreviewTitle">
+<h2 id="marketPreviewTitle">预览 SKILL.md</h2><p>仅导入此文档。附属脚本和资源可在来源仓库查看。</p>
+<pre id="marketDocument" tabindex="0" hidden></pre><p id="marketPreviewStatus" role="status"></p>
+<div class="actions"><button id="marketInstall" class="primary" disabled>安装到我的技能</button><button id="marketClose" autofocus>关闭</button></div>
+</dialog>
 </section>
 <section hidden id="services"><div class="panel"><div class="row"><h2>服务排障配置</h2><button id="add" disabled>新增服务</button></div><p>按服务维护负责人、排障手册和检查步骤。保存后，新任务使用更新后的配置。</p><ul id="catalog"></ul></div>
 <form id="editor" class="panel" hidden><h2 id="editTitle">编辑服务</h2><div class="fields"><label>服务名<input id="name" required maxlength="63"></label><label>负责人<input id="owner" required maxlength="100"></label></div><label>排障手册<input id="runbook" required maxlength="500"></label><label>检查步骤（每行一条）<textarea id="checks" rows="4" required></textarea></label>

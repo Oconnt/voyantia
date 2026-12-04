@@ -16,6 +16,7 @@ import (
 )
 
 type Config struct {
+	SkillsMPKey     string
 	AX              *closedloop.Config
 	AdminToken      string
 	ControlFile     string
@@ -41,6 +42,7 @@ type Config struct {
 
 func LoadConfig(path string) (Config, error) {
 	cfg := Config{AdminToken: os.Getenv("AIOPS_ADMIN_TOKEN"), ControlFile: envDefault("AIOPS_CONTROL_FILE", "voyantia-control.json"), OAuth: OAuthConfig{Endpoint: os.Getenv("AIOPS_OAUTH_INTROSPECTION_URL"), ClientID: os.Getenv("AIOPS_OAUTH_CLIENT_ID"), ClientSecret: os.Getenv("AIOPS_OAUTH_CLIENT_SECRET"), Audience: os.Getenv("AIOPS_OAUTH_AUDIENCE")}, Backend: envDefault("AIOPS_STORAGE_BACKEND", "sqlite"),
+		SkillsMPKey:     os.Getenv("SKILLSMP_API_KEY"),
 		Address:         envDefault("AIOPS_ADDR", "127.0.0.1:8080"),
 		Database:        envDefault("AIOPS_DB", "voyantia.db"),
 		WebhookToken:    os.Getenv("AIOPS_WEBHOOK_TOKEN"),
