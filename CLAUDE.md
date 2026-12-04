@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Voyantia is an AIOps incident agent with two modes that share one binary, one database, and one event ingress:
 
 1. **Read-only triage** (always on). Ingests alerts, collects Prometheus/Loki evidence, correlates recent deploys, and asks an LLM for a cited incident report. It never executes production changes — rollback/restart stay with the on-call human.
-2. **Closed-loop remediation** (opt-in via `AIOPS_AX_CONFIG`). Promotes an event into a durable, tenant-scoped task that runs in its own Kubernetes sandbox, proposes a remediation plan, waits for a recorded human approval, then the *control plane* (not the model) applies a fenced patch and verifies recovery.
+2. **Closed-loop remediation** (opt-in via `AIOPS_AX_CONFIG`). Promotes an event into a durable, tenant-scoped task that runs with a configured local, Docker or Kubernetes executor, proposes a remediation plan, waits for a recorded human approval, then the *control plane* (not the model) applies a fenced patch and verifies recovery.
 
 Single Go module `voyantia`, one binary (`cmd/aiops`), stdlib `net/http` (no web framework), Google ADK v2 for agent orchestration, and pure-Go SQLite (`modernc.org/sqlite`, no CGO).
 
@@ -114,20 +114,20 @@ Event identity: `ID = CorrelationID = sha256(identity parts joined by \x00)`, wh
 
 Enabled only when `AIOPS_AX_CONFIG` points at an AX JSON config; otherwise every legacy path behaves exactly as before.
 
-A **task** = one event promoted into a durable, tenant-scoped, resumable unit of work that runs in its own sandbox Pod. Two separate state machines:
+A **task** = one event promoted into a durable, tenant-scoped, resumable unit of work with a per-task workspace. The executor in `orchestration/closedloop/executor.go` owns instance lifecycle and authentication. The release target independently supplies Observe and Restore for Kubernetes or an HTTP release service. Two separate state machines:
 
 - **Task phases**: `queued → provisioning → diagnosing → planning → waiting_approval → executing → verifying → reporting → closed`
 - **Sandbox states**: `pending, starting, running, suspending, suspended, resuming, terminating, terminated, retained, lost, awaiting_archive`
 
 `closedloop.Control` (`orchestration/closedloop/control.go:85`) runs a **1 Hz reconcile loop** over tasks whose `due` has arrived (up to 32 per tick, 15 s step budget each). The flow:
 
-1. `queued` — waits for the assigned Agent to be `Running`, then `ReserveTask` enforces the pod quota (`max_pods`).
-2. `provisioning` — `Kubernetes.Ensure` creates the PVC (`ReadWriteOncePod`, 1 GiB) and a 2-container Pod (`runtime` + `tools` sidecar). **Network isolation is a hard precondition**: `checkIsolation` (`kubernetes.go:227`) requires *exactly one* NetworkPolicy named `voyantia-isolation` in the task namespace, with an empty podSelector, **zero** ingress rules, and exactly 2 egress rules (control :8080, kube-dns :53). Anything else → provisioning is refused. It is fail-closed.
+1. `queued` — waits for the assigned Agent to be `Running`, then `ReserveTask` enforces the instance quota (`max_concurrent` or legacy `max_pods`).
+2. `provisioning` — The local executor starts a trusted in-process worker; Docker creates a container on a dedicated internal network. For Kubernetes, `Kubernetes.Ensure` creates the PVC (`ReadWriteOncePod`, 1 GiB) and a 2-container Pod (`runtime` + `tools` sidecar). **Network isolation is a hard precondition**: `checkIsolation` (`kubernetes.go:227`) requires *exactly one* NetworkPolicy named `voyantia-isolation` in the task namespace, with an empty podSelector, **zero** ingress rules, and exactly 2 egress rules (control :8080, kube-dns :53). Anything else → provisioning is refused. It is fail-closed.
 3. `diagnosing` — the sandbox runs the ADK workflow; the `metrics`/`logs`/`deployment`/`changes` branches run in parallel.
 4. `planning` — the sandbox calls the AX `plan` op; the model proposes a `Plan`.
-5. `waiting_approval` — `Control.checkpoint` (`control.go:289`) re-derives the trusted evidence **from the store** and byte-compares it against what the sandbox submitted (`bytes.Equal`); a mismatch is `ErrConflict`. It then persists the plan digest, creates a `state.Approval`, and enqueues an `approval` delivery intent. The Pod is removed but the PVC is kept.
-6. **Suspend/resume** — on approval, `Generation++` and a new Pod is created with the **same PVC** re-mounted.
-7. `executing` — `Control.execute` (`control.go:471`) applies a **fenced JSON Patch** to the target Deployment: `test` ops on `/metadata/uid`, `/metadata/resourceVersion`, container name and image, then `replace` the image and `add` the annotation `voyantia.io/action: <approval-id>`.
+5. `waiting_approval` — `Control.checkpoint` (`control.go:289`) re-derives the trusted evidence **from the store** and byte-compares it against what the sandbox submitted (`bytes.Equal`); a mismatch is `ErrConflict`. It then persists the plan digest, creates a `state.Approval`, and enqueues an `approval` delivery intent. The executor removes the worker and keeps the workspace.
+6. **Suspend/resume** — on approval, `Generation++` and the next worker opens the same workspace.
+7. `executing` — `Control.execute` (`control.go:471`) applies a **fenced JSON Patch** to a Kubernetes target (the HTTP release driver uses a strong ETag, If-Match and an action ID): `test` ops on `/metadata/uid`, `/metadata/resourceVersion`, container name and image, then `replace` the image and `add` the annotation `voyantia.io/action: <approval-id>`.
 8. `verifying` — `Control.verify` samples metrics + deployment readiness; the `LoopAgent` repeats until `MaxRounds`.
 9. `reporting` — `buildReport` → durable `Report` + `ReportDigest`; `im`/`jira`/`confluence` delivery intents are enqueued in the **same transaction** as the phase change.
 10. `closed` — Pod removed; the PVC is removed only after jira/confluence delivery receipts arrive.
@@ -140,15 +140,13 @@ A **task** = one event promoted into a durable, tenant-scoped, resumable unit of
 - **`eligible()`** (`control.go:282`) — remediation is allowed only if the event is a `firing` alert (not a `message`), the rule has a `restore_image`, the deployment UID/version/image are known, the current image differs from the restore image, and the *current* metric window shows `error_ratio > max_error` and `request_rate >= min_request_rate`.
 - **The plan digest is the approval token.** `state.Approval{ID: Digest(taskID+planBytes), Digest: Digest(planBytes)}` (`control.go:363`); the `execute` op re-checks it plus the rule, revision, approver list, and expiry.
 - **Clients never supply destinations, Kubernetes paths, or headers** (`api.go:49`). The model cannot name a target.
-- **Pod identity is verified with a Kubernetes `TokenReview`** against audience `voyantia-ax`, requiring the `authentication.kubernetes.io/pod-uid` extra to equal the recorded `t.PodUID` and the username to be `system:serviceaccount:<namespace>:voyantia-sandbox` (`kubernetes.go:193`).
+- **Pod identity is verified with a Kubernetes `TokenReview`** against audience `voyantia-ax`, requiring the `authentication.kubernetes.io/pod-uid` extra to equal the recorded `t.InstanceID` and the username to be `system:serviceaccount:<namespace>:voyantia-sandbox` (`kubernetes.go:193`).
 - **The sandbox never holds the model key.** It asks the control plane for `generate`; the control plane resolves the frozen model profile and calls `model.NewRestricted(ctx, p, c.ax.Config.ModelHosts)` — a `RoundTripper` that only allows HTTPS requests whose Host is in `model_hosts` (`model/model.go:133`).
-- **Pod deletion is UID-fenced.** `Remove` (`kubernetes.go:167`) passes the observed UID as a delete precondition and refuses if `t.PodUID` doesn't match — it never deletes a pod it didn't create. `owns()` refuses any resource whose labels don't match.
+- **Pod deletion is UID-fenced.** `Remove` (`kubernetes.go:167`) passes the observed UID as a delete precondition and refuses if `t.InstanceID` doesn't match — it never deletes a pod it didn't create. `owns()` refuses any resource whose labels don't match.
 
 ### AX runtime API and identity
 
-The sandbox is **not** allowed to talk to the world directly; its only egress is the control plane and DNS. The control plane *creates* the Pod; the sandbox *pulls* from the control plane.
-
-`transport.go:28` — the sandbox reads `AX_CONTROL_URL`, `AX_TASK_ID`, `AX_GENERATION` from its environment and builds a client trusting `/var/run/ax/ca.crt`. Each call is `POST {AX_CONTROL_URL}/v1/ax/runtime/{taskID}/{op}` with `Authorization: Bearer <token>` and header `X-AX-Generation: <n>`. The server side (`api.go:50`) requires the bearer token **and** `X-AX-Generation == t.Generation` **and** a successful `TokenReview`.
+All workers use the task-scoped runtime API and a generation-bound identity. Kubernetes workers use a projected token verified through TokenReview. Docker workers use TLS, an ephemeral token and an inspected running container ID. Local workers share the trusted controller process and call its private loopback listener. Docker and local use an embedded MCP server with the same tools as the Kubernetes sidecar.
 
 Ops and the phases they are allowed in (`api.go:87-185`):
 

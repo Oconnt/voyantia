@@ -14,3 +14,5 @@
 /deploy/ax.json
 /deploy/ax-tls/
 /deploy/workspaces/
+# IDE project files.
+/.idea/

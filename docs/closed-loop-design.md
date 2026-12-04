@@ -5,7 +5,7 @@
 
 一次告警只需要一次投递。Gateway 确认接收后，值班人员用回执里的事故 ID 追踪全过程。Agent 可以收集证据、提出方案；涉及生产写入时，由控制平面记录授权，执行器核对授权后才可调用工具。最终报告分别回答三个问题：发生了什么、系统实际做了什么、用什么证据确认恢复。
 
-本文按参考图设计目标系统。**AX** 指图中的 Kubernetes 控制平面角色。本项目采用原生 Kubernetes Pod 与 ReadWriteOncePod PVC。每次挂起释放 Pod，批准后创建新代次并重新挂载原卷。下文的“挂起”和“恢复”描述生命周期操作语义。参考图中的亚秒恢复宜在真实镜像、卷和集群上分别测量热恢复和冷恢复，再确定服务目标。
+AX 是常驻控制平面。执行后端在启动时通过配置选择。local 使用进程内工作流和持久目录，docker 使用独立任务容器和命名卷，k8s 使用原生 Pod 与 ReadWriteOncePod PVC。挂起时释放运行实例，批准后以新代次打开原工作区。下图和各流程图中的 Pod、PVC 及 NetworkPolicy 描述 Kubernetes 部署。三种后端共用任务、证据、审批、动作和复检记录。
 
 ## 1. 总体架构
 
@@ -37,7 +37,7 @@
 | 状态与记忆层 | SQLite、内存及自定义后端接口，事故、租约、证据、报告与重试记录 | 平台 Task 状态、审批与动作账本、恢复代次、事务发件箱、工作区 PVC 与长期归档 |
 | 模型适配 | 统一适配 Gemini、Anthropic 和 OpenAI 兼容协议，Agent 可选择模型 | 在任务快照中固定模型配置版本，将上游密钥托管到出口侧 |
 
-配置 AIOPS_AX_CONFIG 后，异步 Webhook 和 WebSocket 事件进入下述闭环链路。控制平面负责调度、出口鉴权、审批与投递。沙箱目前支持经过审批的指定 Deployment 镜像恢复。飞书、Jira Cloud 和 Confluence Cloud 有内置连接器，钉钉经企业适配器接入。人工对话和同步 Webhook 沿用只读接口。[部署与验收](../deploy/ax/README.md) · [当前架构图](diagrams/architecture.svg) · [已实现的事件路由](../gateway/event_router.go) · [SRE 研判](../orchestration/investigate.go) · [存储接口](../state/backend.go)
+配置 AIOPS_AX_CONFIG 后，异步 Webhook 和 WebSocket 事件进入下述闭环链路。控制平面负责调度、出口鉴权、审批与投递。处置目标支持原生 Kubernetes Deployment，以及能按版本条件更新和读回状态的 HTTP 发布服务。飞书、Jira Cloud 和 Confluence Cloud 有内置连接器，钉钉经企业适配器接入。人工对话和同步 Webhook 沿用只读接口。[部署与验收](../deploy/ax/README.md) · [当前架构图](diagrams/architecture.svg) · [已实现的事件路由](../gateway/event_router.go) · [SRE 研判](../orchestration/investigate.go) · [存储接口](../state/backend.go)
 
 ### 调用契约与数据归属
 

@@ -1,10 +1,25 @@
 # Voyantia AIOps Agent
 
-Voyantia 帮助值班人员排查服务告警。收到 Alertmanager 通知后，它会查询 Prometheus 指标或 Loki 日志统计，关联近期发布，生成包含影响范围、证据、根因假设和处置建议的报告。本地和 Compose 模式提供只读研判。Kubernetes 闭环模式为每个异步任务创建独立 Pod 和工作区，支持人工审批后的指定 Deployment 镜像恢复、效果复检、通知与归档。
+Voyantia 帮助值班人员排查服务告警。收到 Alertmanager 通知后，它会查询 Prometheus 指标或 Loki 日志统计，关联近期发布，生成包含影响范围、证据、根因假设和处置建议的报告。启用闭环任务后，可由本机、Docker 容器或 Kubernetes Pod 执行同一套诊断、人工审批、镜像恢复、复检和归档流程。
 
-## Kubernetes 闭环运行
+## 选择闭环执行后端
 
-按部署指南配置模型和观测源，先提交一个只读事件。需要生产处置时，再为目标服务配置审批人、镜像恢复策略和限定到该资源的 Kubernetes 权限。通过 Dashboard 的「接入配置」复制入口，在「事故查询」跟踪审批、执行和交付。 [部署与使用指南](deploy/ax/README.md)
+通过 `AIOPS_AX_CONFIG` 指定 JSON 配置，在文件中设置 `backend`。选择方式取决于任务需要在哪里运行。
+
+| 部署方式 | 配置 | 工作区 |
+| --- | --- | --- |
+| 本机二进制，或单个 Compose 服务容器 | `local` | 持久目录 |
+| Compose 控制器，每个任务独立运行 | `docker` | Docker 命名卷 |
+| Kubernetes 控制器和任务 Pod | `k8s` | PVC |
+
+例如，先按下方「启动常驻服务」准备环境和服务目录，再运行以下命令即可在 Compose 中启用本机后端。
+
+```sh
+cp -n deploy/ax/local.example.json deploy/ax.json
+docker compose -f deploy/compose.yaml -f deploy/compose.ax.yaml up -d --build
+```
+
+配置审批渠道、Prometheus 以及目标服务的恢复规则后，从「接入配置」发送异步告警，在「事故查询」跟踪计划、动作回执及各轮复检。本机和 Docker 后端均可连接企业发布服务或指定的 Kubernetes Deployment。[本机和 Compose 部署及处置配置](deploy/ax/portable.md) · [Kubernetes 部署](deploy/ax/README.md)
 
 ## 快速体验
 
@@ -58,7 +73,7 @@ Kimi、MiniMax 和 Qwen 默认使用中国大陆端点。国际区或企业网�
 
 打开 `/ui/`，使用管理员令牌连接，在「模型管理」中点击「添加模型」。选择厂商，填写模型 ID 和 API Key。使用企业网关或自建服务时，填写完整 API 基址（含服务要求的版本前缀）。
 
-「测试连接」会发送一次简短的推理请求，可能产生少量费用。「保存」仅保存配置。编辑正在使用的模型后，Agent 继续使用上次启用的版本，重启后也一样。在列表点击「启用」会验证连接，成功后新任务使用选定配置，进行中的任务使用原配置完成。首次启动时若未提供模型密钥，可先在页面配置模型，再到「Agent 管理」启动 Agent。
+「测试连接」会发送一次简短的推理请求，可能产生少量费用。保存后，在「Agent 管理」展开目标 Agent 的「操作 → 模型配置」，选择模型并点击「启用模型」。连接验证成功后，新任务使用选定配置，进行中的任务使用原配置完成。编辑模型后，需要为使用它的 Agent 重新启用才能应用修改。首次配置时，启用模型后即可在「Agent 管理」启动 Agent。
 
 已保存的 API Key 以明文存放在 `AIOPS_CONTROL_FILE` 指定的文件中，文件权限为 `0600`。请保护该文件及其备份，远程管理时使用 HTTPS。编辑同一厂商、同一地址的配置时，API Key 留空即可沿用。
 
