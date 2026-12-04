@@ -84,7 +84,11 @@ func RunWorkload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	r := &taskRuntime{api: w, dir: "/workspace"}
+	return runRuntime(ctx, w, "/workspace", false)
+}
+func runRuntime(ctx context.Context, w *workload, dir string, embeddedTools bool) error {
+	var err error
+	r := &taskRuntime{api: w, dir: dir}
 	startup, stop := context.WithTimeout(ctx, 4*time.Minute)
 	defer stop()
 	for {
@@ -98,8 +102,18 @@ func RunWorkload(ctx context.Context) error {
 	ctx, cancel := context.WithDeadline(ctx, r.Task.Deadline)
 	defer cancel()
 	client := mcp.NewClient(&mcp.Implementation{Name: "voyantia-runtime", Version: "1"}, nil)
+	var transport mcp.Transport = &mcp.StreamableClientTransport{Endpoint: mcpURL}
+	if embeddedTools {
+		serverSide, clientSide := mcp.NewInMemoryTransports()
+		session, err := skills.TaskToolServer(w.toolCall).Connect(ctx, serverSide, nil)
+		if err != nil {
+			return err
+		}
+		defer session.Close()
+		transport = clientSide
+	}
 	for {
-		r.tools.Session, err = client.Connect(startup, &mcp.StreamableClientTransport{Endpoint: mcpURL}, nil)
+		r.tools.Session, err = client.Connect(startup, transport, nil)
 		if err == nil {
 			break
 		}
@@ -237,7 +251,7 @@ func (r *taskRuntime) collect(ctx context.Context, name string) error {
 }
 
 // The model can propose the fixed playbook action. The tool callback records a plan;
-// only a subsequent pod with a matching approval can invoke the executor.
+// only a subsequent instance with a matching approval can invoke the executor.
 type assessmentModel struct {
 	runtime    *taskRuntime
 	assessment string
@@ -324,6 +338,9 @@ func (r *taskRuntime) diagnose(ctx context.Context) error {
 	return nil
 }
 func (r *taskRuntime) remediate(ctx context.Context) error {
+	if r.Task.Phase == "verifying" {
+		return nil
+	}
 	if r.Task.Phase == "executing" {
 		a := r.Task.Approval
 		if a == nil || a.Decision != "approved" || r.cp.Plan == nil {

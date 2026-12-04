@@ -33,17 +33,14 @@ func (c *control) configureAX(ctx context.Context) error {
 	if !ok || c.settings.Backend == "memory" {
 		return errors.New("AX requires a durable task backend")
 	}
-	kube, err := closedloop.InCluster()
-	if err != nil {
+	if err := store.BindTenant(ctx, cfg.Tenant); err != nil {
 		return err
 	}
-	if err = store.BindTenant(ctx, cfg.Tenant); err != nil {
-		return err
-	}
-	ax := &closedloop.Control{Config: *cfg, Store: store, Kube: kube, Log: c.log, Generate: c.generateAX, Running: func(id string) bool { c.mu.Lock(); defer c.mu.Unlock(); return c.definition(id).Running }}
+	ax := &closedloop.Control{Config: *cfg, Store: store, Log: c.log, Generate: c.generateAX, Running: func(id string) bool { c.mu.Lock(); defer c.mu.Unlock(); return c.definition(id).Running }}
+	var err error
 	for _, addr := range []string{c.cfg.PrometheusURL, c.cfg.LokiURL} {
-		if addr != "" && !strings.HasPrefix(addr, "https://") {
-			return errors.New("AX observability endpoints require HTTPS")
+		if addr != "" && !cfg.AllowsObservability(addr) {
+			return errors.New("AX observability requires HTTPS or a portable controller loopback address")
 		}
 	}
 	if c.cfg.PrometheusURL != "" {
@@ -57,6 +54,9 @@ func (c *control) configureAX(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+	}
+	if err := ax.OpenBackend(ctx); err != nil {
+		return err
 	}
 	c.ax = ax
 	return nil
@@ -81,7 +81,7 @@ func (c *control) enqueueAssigned(ctx context.Context, jobs []state.Event, now t
 		}
 		selection := c.settings
 		selection.SelectedSkills = d.Skills
-		snap := closedloop.Snapshot{Destinations: cfg.DestinationVersions(), ModelProfileID: d.ModelID, ModelBaseURL: profile.BaseURL, Service: e.Service, Image: cfg.Image, Revision: c.settings.Revision, Model: profile.Name, Provider: profile.Provider, ModelVersion: modelVersion(profile), Skills: selection.agentDocuments(), Runbook: c.settings.Services[e.Service], Rule: cfg.Rules[e.Service], Channels: channels}
+		snap := closedloop.Snapshot{Backend: cfg.Backend, BackendLocation: cfg.Location(), Destinations: cfg.DestinationVersions(), ModelProfileID: d.ModelID, ModelBaseURL: profile.BaseURL, Service: e.Service, Image: cfg.Image, Revision: c.settings.Revision, Model: profile.Name, Provider: profile.Provider, ModelVersion: modelVersion(profile), Skills: selection.agentDocuments(), Runbook: c.settings.Services[e.Service], Rule: cfg.Rules[e.Service], Channels: channels}
 		b, err := json.Marshal(snap)
 		if err != nil {
 			return err

@@ -350,7 +350,7 @@ func (c *control) update(w http.ResponseWriter, r *http.Request) {
 	switch req.Action {
 	case "storage":
 		if c.ax != nil && req.Backend == "memory" {
-			writeError(w, 400, "Kubernetes 闭环任务需要持久化存储后端")
+			writeError(w, 400, "闭环任务需要持久化存储后端")
 			return
 		}
 		if !slices.Contains(state.Backends(), req.Backend) {

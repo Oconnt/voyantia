@@ -66,7 +66,7 @@ func (c *Control) RuntimeHTTP(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	t, err := c.Store.Task(ctx, id)
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if err != nil || !ok || t.Tenant != c.Config.Tenant || r.Header.Get("X-AX-Generation") != strconv.Itoa(t.Generation) || !c.Kube.Authenticate(ctx, c.Config, t, token) {
+	if err != nil || !ok || t.Tenant != c.Config.Tenant || r.Header.Get("X-AX-Generation") != strconv.Itoa(t.Generation) || t.Sandbox != "running" || t.InstanceID == "" || !c.Executor.Authenticate(ctx, t, token) {
 		send(w, 403, "workload identity rejected")
 		return
 	}
@@ -75,7 +75,7 @@ func (c *Control) RuntimeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s, err := snapshot(t)
-	if err != nil {
+	if err != nil || !c.matchesSnapshot(s) {
 		send(w, 503, "snapshot unavailable")
 		return
 	}
@@ -217,7 +217,7 @@ func (c *Control) observe(ctx context.Context, op string, e state.Event, s Snaps
 		if s.Rule.Deployment == "" {
 			return nil, errors.New("deployment not configured")
 		}
-		return c.readDeployment(ctx, s.Rule)
+		return c.target(s.Rule).Observe(ctx, s.Rule)
 	default:
 		return c.Store.RecentChanges(ctx, e.Service, e.StartedAt.Add(-time.Hour), time.Now().UTC())
 	}
@@ -230,7 +230,7 @@ func (c *Control) verify(ctx context.Context, t state.Task, s Snapshot, service 
 	if n := len(t.Verification); n > 0 && now.Before(t.Verification[n-1].At.Add(time.Duration(r.IntervalSeconds)*time.Second)) {
 		return ErrConflict
 	}
-	d, _ := c.readDeployment(ctx, r)
+	d, _ := c.target(r).Observe(ctx, r)
 	var cp Checkpoint
 	if json.Unmarshal(t.Checkpoint, &cp) != nil || cp.Plan == nil {
 		return ErrConflict

@@ -25,30 +25,49 @@ type ActionReceipt struct {
 	At      time.Time `json:"at"`
 }
 type Task struct {
-	ModelCalls    int             `json:"model_calls,omitempty"`
-	HoldWorkspace bool            `json:"hold_workspace,omitempty"`
-	CancelledAt   *time.Time      `json:"cancelled_at,omitempty"`
-	ActionReceipt *ActionReceipt  `json:"action_receipt,omitempty"`
-	ID            string          `json:"id"`
-	AgentID       string          `json:"agent_id"`
-	Tenant        string          `json:"tenant"`
-	Version       int64           `json:"version"`
-	Phase         string          `json:"phase"`
-	Sandbox       string          `json:"sandbox"`
-	Generation    int             `json:"generation"`
-	PodUID        string          `json:"pod_uid,omitempty"`
-	Snapshot      json.RawMessage `json:"snapshot"`
-	Deadline      time.Time       `json:"deadline"`
-	Checkpoint    json.RawMessage `json:"checkpoint,omitempty"`
-	Digest        string          `json:"checkpoint_digest,omitempty"`
-	Approval      *Approval       `json:"approval,omitempty"`
-	Action        string          `json:"action,omitempty"`
-	Outcome       string          `json:"outcome,omitempty"`
-	Evidence      json.RawMessage `json:"evidence,omitempty"`
-	ReportDigest  string          `json:"report_digest,omitempty"`
-	Report        json.RawMessage `json:"report,omitempty"`
-	Verification  []Observation   `json:"verification,omitempty"`
+	RuntimeRestarts int             `json:"runtime_restarts,omitempty"`
+	ModelCalls      int             `json:"model_calls,omitempty"`
+	HoldWorkspace   bool            `json:"hold_workspace,omitempty"`
+	CancelledAt     *time.Time      `json:"cancelled_at,omitempty"`
+	ActionReceipt   *ActionReceipt  `json:"action_receipt,omitempty"`
+	ID              string          `json:"id"`
+	AgentID         string          `json:"agent_id"`
+	Tenant          string          `json:"tenant"`
+	Version         int64           `json:"version"`
+	Phase           string          `json:"phase"`
+	Sandbox         string          `json:"sandbox"`
+	Generation      int             `json:"generation"`
+	InstanceID      string          `json:"instance_id,omitempty"`
+	Snapshot        json.RawMessage `json:"snapshot"`
+	Deadline        time.Time       `json:"deadline"`
+	Checkpoint      json.RawMessage `json:"checkpoint,omitempty"`
+	Digest          string          `json:"checkpoint_digest,omitempty"`
+	Approval        *Approval       `json:"approval,omitempty"`
+	Action          string          `json:"action,omitempty"`
+	Outcome         string          `json:"outcome,omitempty"`
+	Evidence        json.RawMessage `json:"evidence,omitempty"`
+	ReportDigest    string          `json:"report_digest,omitempty"`
+	Report          json.RawMessage `json:"report,omitempty"`
+	Verification    []Observation   `json:"verification,omitempty"`
 }
+
+// Read tasks saved before the executor abstraction.
+func (t *Task) UnmarshalJSON(data []byte) error {
+	type taskData Task
+	var v struct {
+		taskData
+		PodUID string `json:"pod_uid,omitempty"`
+	}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*t = Task(v.taskData)
+	if t.InstanceID == "" {
+		t.InstanceID = v.PodUID
+	}
+	return nil
+}
+
 type Observation struct {
 	At          time.Time `json:"at"`
 	Rate        *float64  `json:"request_rate,omitempty"`
@@ -305,6 +324,19 @@ func (s *Store) RetryDelivery(ctx context.Context, id, channel string, now time.
 		return ErrNotRetryable
 	}
 	return err
+}
+
+// Unfinished work must keep its original executor and workspace across restarts.
+func (s *Store) CheckExecutionBackend(ctx context.Context, backend, location string) error {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM ax_tasks WHERE due>=0 AND (coalesce(json_extract(document,'$.snapshot.backend'),'k8s')<>? OR coalesce(json_extract(document,'$.snapshot.backend_location'),?)<>?) LIMIT 1`, backend, location, location).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("task %s still belongs to the previous execution backend; finish cleanup there before switching", id)
 }
 
 // A controller database belongs to one tenant, including the incident query and outbox surfaces.

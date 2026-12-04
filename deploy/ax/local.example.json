@@ -1,0 +1,11 @@
+{
+  "backend": "local",
+  "tenant": "operations",
+  "workspace_dir": "workspaces",
+  "max_concurrent": 4,
+  "timeout_minutes": 240,
+  "model_hosts": ["generativelanguage.googleapis.com"],
+  "retain_workspace": false,
+  "rules": {},
+  "channels": {}
+}

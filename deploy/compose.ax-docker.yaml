@@ -1,0 +1,17 @@
+services:
+  voyantia:
+    image: voyantia:ax-local
+    group_add:
+      - "${DOCKER_SOCKET_GID:?set the socket group ID visible to the controller}"
+    volumes:
+      - "${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock"
+      - ./ax-tls:/run/voyantia-tls:ro
+    networks:
+      - default
+      - workers
+
+networks:
+  workers:
+    name: voyantia-ax-workers
+    driver: bridge
+    internal: true

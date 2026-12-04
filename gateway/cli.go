@@ -27,13 +27,17 @@ func RunCLI() error {
 	minutes := flag.Int("minutes", 60, "离线证据时间窗口，单位分钟")
 	runtime := flag.Bool("ax-runtime", false, "运行单任务工作流")
 	sidecar := flag.Bool("ax-tools", false, "启动任务 MCP 服务")
+	worker := flag.Bool("ax-worker", false, "运行 Docker 闭环任务")
 	flag.Parse()
-	if *runtime || *sidecar {
+	if *runtime || *sidecar || *worker {
 		if (*runtime && *sidecar) || flag.NFlag() != 1 || flag.NArg() != 0 {
 			return fmt.Errorf("AX role must be specified alone")
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
+		if *worker {
+			return closedloop.RunDockerWorkload(ctx)
+		}
 		if *sidecar {
 			return closedloop.ServeTools(ctx)
 		}

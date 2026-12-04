@@ -17,6 +17,10 @@ type toolOutput struct {
 
 // TaskToolHandler exposes the fixed task-scoped operations over a loopback MCP transport.
 func TaskToolHandler(call func(context.Context, string, TaskToolArgs) (json.RawMessage, error)) http.Handler {
+	s := TaskToolServer(call)
+	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+}
+func TaskToolServer(call func(context.Context, string, TaskToolArgs) (json.RawMessage, error)) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "voyantia-task-tools", Version: "1"}, nil)
 	for _, name := range []string{"metrics", "logs", "deployment", "changes", "execute", "verify"} {
 		mcp.AddTool(s, &mcp.Tool{Name: name, Description: "Task-scoped " + name}, func(ctx context.Context, _ *mcp.CallToolRequest, args TaskToolArgs) (*mcp.CallToolResult, toolOutput, error) {
@@ -24,7 +28,7 @@ func TaskToolHandler(call func(context.Context, string, TaskToolArgs) (json.RawM
 			return nil, toolOutput{string(raw)}, err
 		})
 	}
-	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	return s
 }
 
 type TaskTools struct{ Session *mcp.ClientSession }

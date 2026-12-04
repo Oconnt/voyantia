@@ -1,0 +1,6 @@
+services:
+  voyantia:
+    environment:
+      AIOPS_AX_CONFIG: /var/lib/voyantia/ax.json
+    volumes:
+      - ./ax.json:/var/lib/voyantia/ax.json:ro

@@ -144,7 +144,8 @@ func exercisePods(t *testing.T, scenario string) {
 	}
 	defer store.Close()
 	cfg := Config{Namespace: "voyantia-tasks", ControlNamespace: "voyantia-system", Tenant: "ops", MaxPods: 1, Approvers: []string{"sre"}, Rules: map[string]Rule{"checkout": {Namespace: "stage", Deployment: "checkout", Container: "app", RestoreImage: "good@sha256:" + strings.Repeat("a", 64), MinRate: 1, MaxError: .01, IntervalSeconds: 1, Windows: 2, MaxRounds: 3, ApprovalMinutes: 5}}}
-	c := Control{Config: cfg, Store: store, Kube: &Kubernetes{k.URL, k.Client(), ctrlFile}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Running: func(string) bool { return true }, Generate: func(context.Context, Snapshot, string) (string, error) {
+	kube := &Kubernetes{k.URL, k.Client(), ctrlFile}
+	c := Control{Config: cfg, Store: store, Executor: &kubeExecutor{kube, cfg}, kubeTarget: kube, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Running: func(string) bool { return true }, Generate: func(context.Context, Snapshot, string) (string, error) {
 		return `{"summary":"错误率升高","impact":"checkout","facts":[{"text":"当前版本发生错误","evidence_ids":["metrics.current","deployment"]}],"hypotheses":[],"actions":["复检错误率"],"gaps":[],"request_restore":true}`, nil
 	}}
 	prom := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -201,7 +202,7 @@ func exercisePods(t *testing.T, scenario string) {
 	}
 	tick()
 	// Simulate a crash between Pod creation and the controller's state commit.
-	if _, err = c.Kube.Ensure(root, cfg, task(), snapshot); err != nil {
+	if _, err = c.Executor.Ensure(root, task(), snapshot); err != nil {
 		t.Fatal(err)
 	}
 	tick()
@@ -212,11 +213,11 @@ func exercisePods(t *testing.T, scenario string) {
 	run := func() *workload {
 		t.Helper()
 		current := task()
-		token := filepath.Join(dir, "identity-"+current.PodUID)
-		if err = os.WriteFile(token, []byte(current.PodUID), 0600); err != nil {
+		token := filepath.Join(dir, "identity-"+current.InstanceID)
+		if err = os.WriteFile(token, []byte(current.InstanceID), 0600); err != nil {
 			t.Fatal(err)
 		}
-		w := &workload{api.Client(), api.URL + "/v1/ax/runtime/" + id + "/", token, strconv.Itoa(current.Generation)}
+		w := &workload{client: api.Client(), endpoint: api.URL + "/v1/ax/runtime/" + id + "/", tokenFile: token, generation: strconv.Itoa(current.Generation)}
 		rt := &taskRuntime{api: w, dir: dir}
 		if err = w.call(root, "context", nil, &rt.runtimeContext); err != nil {
 			t.Fatal(err)

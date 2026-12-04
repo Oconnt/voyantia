@@ -249,10 +249,20 @@ func (g *Gateway) get(w http.ResponseWriter, r *http.Request) {
 					g.storeError(w, err)
 					return
 				}
+				var execution struct {
+					Backend string `json:"backend"`
+				}
+				if err := json.Unmarshal(t.Snapshot, &execution); err != nil {
+					g.storeError(w, err)
+					return
+				}
+				if execution.Backend == "" {
+					execution.Backend = "k8s"
+				}
 				writeJSON(w, 200, struct {
 					state.Incident
 					Workflow any `json:"workflow"`
-				}{item, map[string]any{"timeline": history, "report_digest": t.ReportDigest, "phase": t.Phase, "sandbox": t.Sandbox, "generation": t.Generation, "deadline": t.Deadline, "approval": t.Approval, "action": t.Action, "deliveries": deliveries}})
+				}{item, map[string]any{"backend": execution.Backend, "instance_id": t.InstanceID, "timeline": history, "report_digest": t.ReportDigest, "phase": t.Phase, "sandbox": t.Sandbox, "generation": t.Generation, "deadline": t.Deadline, "approval": t.Approval, "action": t.Action, "deliveries": deliveries}})
 				return
 			}
 			if !errors.Is(err, state.ErrNotFound) {

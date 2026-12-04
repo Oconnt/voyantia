@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"voyantia/state"
@@ -46,7 +47,11 @@ func (c *Control) deliver(ctx context.Context, d state.Delivery) (string, error)
 		if err = json.Unmarshal(t.Checkpoint, &cp); err != nil {
 			return "", err
 		}
-		body = object{"tenant": t.Tenant, "task": t.ID, "key": d.Key, "channel": d.Channel, "plan": cp.Plan, "approval": t.Approval, "callback": c.Config.API + "/v1/ax/approvals"}
+		callbackBase := c.Config.DashboardURL
+		if callbackBase == "" {
+			callbackBase = c.Config.API
+		}
+		body = object{"tenant": t.Tenant, "task": t.ID, "key": d.Key, "channel": d.Channel, "plan": cp.Plan, "approval": t.Approval, "callback": strings.TrimRight(callbackBase, "/") + "/v1/ax/approvals"}
 	}
 	if ch.Driver != "" && ch.Driver != "adapter" {
 		return c.nativeDelivery(ctx, ch, d, t)

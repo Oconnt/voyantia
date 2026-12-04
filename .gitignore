@@ -11,3 +11,6 @@
 /deploy/alertmanager.voyantia.token
 # Dashboard control file: stores model API keys in plaintext.
 /voyantia-control.json
+/deploy/ax.json
+/deploy/ax-tls/
+/deploy/workspaces/

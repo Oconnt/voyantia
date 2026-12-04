@@ -1,0 +1,17 @@
+{
+  "backend": "docker",
+  "tenant": "operations",
+  "docker_socket": "/var/run/docker.sock",
+  "docker_network": "voyantia-ax-workers",
+  "image": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "control_url": "https://voyantia:8080",
+  "runtime_ca_file": "/run/voyantia-tls/ca.crt",
+  "tls_cert_file": "/run/voyantia-tls/tls.crt",
+  "tls_key_file": "/run/voyantia-tls/tls.key",
+  "max_concurrent": 4,
+  "timeout_minutes": 240,
+  "model_hosts": ["generativelanguage.googleapis.com"],
+  "retain_workspace": false,
+  "rules": {},
+  "channels": {}
+}

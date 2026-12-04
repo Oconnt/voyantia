@@ -30,6 +30,9 @@ func Serve(ctx context.Context, cfg Config, llm model.LLM, logger *slog.Logger) 
 	if err := manager.configureAX(ctx); err != nil {
 		return err
 	}
+	if manager.ax != nil {
+		defer manager.ax.Executor.Close()
+	}
 	handler, err := manager.handler()
 	if err != nil {
 		return err
@@ -66,8 +69,8 @@ func Serve(ctx context.Context, cfg Config, llm model.LLM, logger *slog.Logger) 
 	logger.Info("incident gateway listening", "address", listener.Addr().String(), "workers", cfg.Workers)
 	done := make(chan error, 1)
 	go func() {
-		if cfg.AX != nil {
-			done <- server.ServeTLS(listener, "/var/run/ax-tls/tls.crt", "/var/run/ax-tls/tls.key")
+		if cfg.AX != nil && cfg.AX.TLSCert != "" {
+			done <- server.ServeTLS(listener, cfg.AX.TLSCert, cfg.AX.TLSKey)
 		} else {
 			done <- server.Serve(listener)
 		}

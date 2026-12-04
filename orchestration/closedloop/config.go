@@ -1,4 +1,4 @@
-// Package closedloop coordinates durable, tenant-scoped tasks and their isolated Kubernetes runtimes.
+// Package closedloop coordinates durable, tenant-scoped tasks and their execution backends.
 package closedloop
 
 import (
@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -15,7 +17,21 @@ import (
 	"voyantia/skills"
 )
 
+type KubeConnection struct {
+	URL       string `json:"url"`
+	CAFile    string `json:"ca_file"`
+	TokenFile string `json:"token_file"`
+}
 type Config struct {
+	KubeConnection   *KubeConnection    `json:"kubernetes_api,omitempty"`
+	Backend          string             `json:"backend,omitempty"`
+	WorkspaceDir     string             `json:"workspace_dir,omitempty"`
+	DockerSocket     string             `json:"docker_socket,omitempty"`
+	DockerNetwork    string             `json:"docker_network,omitempty"`
+	RuntimeCA        string             `json:"runtime_ca_file,omitempty"`
+	TLSCert          string             `json:"tls_cert_file,omitempty"`
+	TLSKey           string             `json:"tls_key_file,omitempty"`
+	MaxConcurrent    int                `json:"max_concurrent,omitempty"`
 	DashboardURL     string             `json:"dashboard_url,omitempty"`
 	ControlNamespace string             `json:"control_namespace"`
 	RetainWorkspace  bool               `json:"retain_workspace"`
@@ -56,21 +72,26 @@ type Rule struct {
 	Windows         int     `json:"healthy_windows"`
 	MaxRounds       int     `json:"max_rounds"`
 	ApprovalMinutes int     `json:"approval_minutes"`
+	TargetDriver    string  `json:"target_driver,omitempty"`
+	TargetURL       string  `json:"target_url,omitempty"`
+	TargetTokenEnv  string  `json:"target_token_env,omitempty"`
 }
 type Snapshot struct {
-	Destinations   map[string]string `json:"destinations,omitempty"`
-	ModelBaseURL   string            `json:"model_base_url,omitempty"`
-	ModelProfileID string            `json:"model_profile_id,omitempty"`
-	Service        string            `json:"service"`
-	Image          string            `json:"image"`
-	Model          string            `json:"model"`
-	Provider       string            `json:"provider"`
-	ModelVersion   string            `json:"model_version"`
-	Revision       uint64            `json:"config_revision"`
-	Skills         map[string]string `json:"skills"`
-	Runbook        skills.Runbook    `json:"runbook"`
-	Rule           Rule              `json:"policy"`
-	Channels       []string          `json:"channels"`
+	Backend         string            `json:"backend,omitempty"`
+	BackendLocation string            `json:"backend_location,omitempty"`
+	Destinations    map[string]string `json:"destinations,omitempty"`
+	ModelBaseURL    string            `json:"model_base_url,omitempty"`
+	ModelProfileID  string            `json:"model_profile_id,omitempty"`
+	Service         string            `json:"service"`
+	Image           string            `json:"image"`
+	Model           string            `json:"model"`
+	Provider        string            `json:"provider"`
+	ModelVersion    string            `json:"model_version"`
+	Revision        uint64            `json:"config_revision"`
+	Skills          map[string]string `json:"skills"`
+	Runbook         skills.Runbook    `json:"runbook"`
+	Rule            Rule              `json:"policy"`
+	Channels        []string          `json:"channels"`
 }
 
 var dns = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
@@ -91,8 +112,58 @@ func LoadConfig(path string) (*Config, error) {
 	if dec.Decode(new(any)) != io.EOF {
 		return nil, fmt.Errorf("invalid AX configuration")
 	}
-	if !dns.MatchString(cfg.ControlNamespace) || !dns.MatchString(cfg.Namespace) || !dns.MatchString(cfg.Tenant) || !dns.MatchString(cfg.CAConfigMap) || !imageDigest.MatchString(cfg.Image) || !httpsEndpoint(cfg.API) {
-		return nil, fmt.Errorf("AX requires a tenant, namespace, CA ConfigMap, digest-pinned image and HTTPS control_url")
+	cfg.Backend = backendName(cfg.Backend)
+	if k := cfg.KubeConnection; k != nil && (!httpsEndpoint(k.URL) || !filepath.IsAbs(k.CAFile) || !filepath.IsAbs(k.TokenFile)) {
+		return nil, fmt.Errorf("invalid kubernetes_api TLS endpoint or credential file paths")
+	}
+	if !dns.MatchString(cfg.Tenant) {
+		return nil, fmt.Errorf("invalid AX tenant")
+	}
+	if cfg.MaxConcurrent != 0 && cfg.MaxPods != 0 && cfg.MaxPods != cfg.MaxConcurrent {
+		return nil, fmt.Errorf("max_concurrent conflicts with max_pods")
+	}
+	cfg.MaxConcurrent = cfg.concurrency()
+	switch cfg.Backend {
+	case "k8s":
+		if !dns.MatchString(cfg.ControlNamespace) || !dns.MatchString(cfg.Namespace) || !dns.MatchString(cfg.CAConfigMap) || !imageDigest.MatchString(cfg.Image) || !httpsEndpoint(cfg.API) {
+			return nil, fmt.Errorf("k8s requires namespaces, CA ConfigMap, digest-pinned image and HTTPS control_url")
+		}
+		if cfg.TLSCert == "" && cfg.TLSKey == "" {
+			cfg.TLSCert = "/var/run/ax-tls/tls.crt"
+			cfg.TLSKey = "/var/run/ax-tls/tls.key"
+		}
+	case "local":
+		if cfg.WorkspaceDir == "" {
+			return nil, fmt.Errorf("local backend requires workspace_dir")
+		}
+		if !filepath.IsAbs(cfg.WorkspaceDir) {
+			cfg.WorkspaceDir = filepath.Join(filepath.Dir(path), cfg.WorkspaceDir)
+		}
+		cfg.WorkspaceDir, err = filepath.Abs(cfg.WorkspaceDir)
+		if err != nil {
+			return nil, err
+		}
+		if cfg.API != "" && !safeEndpoint(cfg.API) {
+			return nil, fmt.Errorf("local control_url must use HTTPS or loopback HTTP")
+		}
+	case "docker":
+		if !httpsEndpoint(cfg.API) || cfg.DockerNetwork == "" || !(imageDigest.MatchString(cfg.Image) || dockerImageID.MatchString(cfg.Image)) {
+			return nil, fmt.Errorf("docker requires HTTPS control_url, an internal docker_network and an immutable image")
+		}
+		if cfg.DockerSocket == "" {
+			cfg.DockerSocket = "/var/run/docker.sock"
+		}
+		if !filepath.IsAbs(cfg.DockerSocket) {
+			return nil, fmt.Errorf("docker_socket must be absolute")
+		}
+	default:
+		return nil, fmt.Errorf("unknown AX backend %q", cfg.Backend)
+	}
+	if (cfg.TLSCert == "") != (cfg.TLSKey == "") {
+		return nil, fmt.Errorf("configure both tls_cert_file and tls_key_file")
+	}
+	if ch, ok := cfg.Channels["approval"]; ok && ch.Driver != "feishu" && cfg.API == "" && cfg.DashboardURL == "" {
+		return nil, fmt.Errorf("approval adapter requires dashboard_url or control_url")
 	}
 	if cfg.DashboardURL != "" && !httpsEndpoint(cfg.DashboardURL) {
 		return nil, fmt.Errorf("dashboard_url requires HTTPS")
@@ -107,8 +178,8 @@ func LoadConfig(path string) (*Config, error) {
 		}
 	}
 	cfg.API = strings.TrimRight(cfg.API, "/")
-	if cfg.MaxPods < 1 || cfg.MaxPods > 100 || cfg.TimeoutMinutes < 1 || cfg.TimeoutMinutes > 10080 {
-		return nil, fmt.Errorf("AX max_pods must be 1..100 and timeout_minutes 1..10080")
+	if cfg.MaxConcurrent < 1 || cfg.MaxConcurrent > 100 || cfg.TimeoutMinutes < 1 || cfg.TimeoutMinutes > 10080 {
+		return nil, fmt.Errorf("AX concurrency must be 1..100 and timeout_minutes 1..10080")
 	}
 	for name, ch := range cfg.Channels {
 		if err := ch.validate(name); err != nil {
@@ -124,7 +195,11 @@ func LoadConfig(path string) (*Config, error) {
 		}
 	}
 	for service, r := range cfg.Rules {
-		if !dns.MatchString(r.Namespace) || !dns.MatchString(r.Deployment) || !dns.MatchString(r.Container) {
+		if r.TargetDriver == "http" {
+			if !safeEndpoint(r.TargetURL) || !dns.MatchString(r.Deployment) || !envName.MatchString(r.TargetTokenEnv) || os.Getenv(r.TargetTokenEnv) == "" {
+				return nil, fmt.Errorf("invalid HTTP release target or missing credential for %s", service)
+			}
+		} else if r.TargetURL != "" || r.TargetTokenEnv != "" || (r.TargetDriver != "" && r.TargetDriver != "k8s") || !dns.MatchString(r.Namespace) || !dns.MatchString(r.Deployment) || !dns.MatchString(r.Container) {
 			return nil, fmt.Errorf("invalid Kubernetes target for %s", service)
 		}
 		if r.RestoreImage == "" {
@@ -139,6 +214,12 @@ func LoadConfig(path string) (*Config, error) {
 func httpsEndpoint(s string) bool {
 	u, err := url.Parse(s)
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == ""
+}
+func (c Config) concurrency() int {
+	if c.MaxConcurrent != 0 {
+		return c.MaxConcurrent
+	}
+	return c.MaxPods
 }
 func (c Config) Deadline(now time.Time) time.Time {
 	return now.Add(time.Duration(c.TimeoutMinutes) * time.Minute)
@@ -171,4 +252,41 @@ func (c Config) DestinationVersions() map[string]string {
 		out[id] = Digest(b)
 	}
 	return out
+}
+
+var dockerImageID = regexp.MustCompile("^sha256:[0-9a-f]{64}$")
+
+func backendName(s string) string {
+	if s == "" || s == "kubernetes" {
+		return "k8s"
+	}
+	return s
+}
+func safeEndpoint(s string) bool {
+	if httpsEndpoint(s) {
+		return true
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	return net.ParseIP(u.Hostname()).IsLoopback()
+}
+func (c Config) Location() string {
+	switch backendName(c.Backend) {
+	case "local":
+		return c.WorkspaceDir
+	case "docker":
+		return c.DockerSocket + "|" + c.DockerNetwork
+	default:
+		if c.KubeConnection != nil {
+			return strings.TrimRight(c.KubeConnection.URL, "/") + "|" + c.Namespace
+		}
+		return c.Namespace
+	}
+}
+
+// Allow plaintext observability only on the controller's numeric loopback address.
+func (c Config) AllowsObservability(s string) bool {
+	return httpsEndpoint(s) || (backendName(c.Backend) != "k8s" && safeEndpoint(s))
 }

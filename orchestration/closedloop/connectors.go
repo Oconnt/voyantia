@@ -164,7 +164,11 @@ func (c *Control) sendCard(ctx context.Context, ch Channel, d state.Delivery, t 
 		}
 		p := cp.Plan
 		title = "生产变更审批"
-		detail = fmt.Sprintf("%s/%s · %s\n%s → %s\n最低请求率 %.2f，最高错误比例 %.4f，连续 %d 个窗口\n到期 %s\n计划摘要 %s", p.Rule.Namespace, p.Rule.Deployment, p.Rule.Container, p.Target.Image, p.Rule.RestoreImage, p.Rule.MinRate, p.Rule.MaxError, p.Rule.Windows, p.Expires.Format(time.RFC3339), t.Approval.Digest)
+		target := p.Rule.Namespace + "/" + p.Rule.Deployment + " · " + p.Rule.Container
+		if p.Rule.TargetDriver == "http" {
+			target = p.Rule.Deployment + " · " + p.Rule.TargetURL
+		}
+		detail = fmt.Sprintf("%s\n%s → %s\n最低请求率 %.2f，最高错误比例 %.4f，连续 %d 个窗口\n到期 %s\n计划摘要 %s", target, p.Target.Image, p.Rule.RestoreImage, p.Rule.MinRate, p.Rule.MaxError, p.Rule.Windows, p.Expires.Format(time.RFC3339), t.Approval.Digest)
 		for _, button := range []struct{ text, decision string }{{"批准", "approved"}, {"拒绝", "denied"}} {
 			value := Decision{Tenant: t.Tenant, Task: t.ID, Approval: t.Approval.ID, Digest: t.Approval.Digest, Decision: button.decision}
 			actions = append(actions, object{"tag": "button", "text": object{"tag": "plain_text", "content": button.text}, "value": value})

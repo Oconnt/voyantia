@@ -68,7 +68,8 @@ type Control struct {
 	unavailable atomic.Uint64
 	Config      Config
 	Store       state.TaskBackend
-	Kube        *Kubernetes
+	Executor    Executor
+	kubeTarget  *Kubernetes
 	Log         *slog.Logger
 	Running     func(string) bool
 	Metrics     *skills.Prometheus
@@ -113,7 +114,7 @@ func (c *Control) reconcile(ctx context.Context, t state.Task, now time.Time) er
 		return err
 	}
 	next := now.Add(3 * time.Second)
-	if t.Tenant != c.Config.Tenant {
+	if !c.matchesSnapshot(s) || t.Tenant != c.Config.Tenant {
 		return ErrConflict
 	}
 	if t.Phase != "closed" && t.Phase != "reporting" && !t.Deadline.After(now) {
@@ -136,18 +137,18 @@ func (c *Control) reconcile(ctx context.Context, t state.Task, now time.Time) er
 		}
 		t.Phase = "provisioning"
 		t.Sandbox = "starting"
-		return c.Store.ReserveTask(ctx, t, now, c.Config.MaxPods)
+		return c.Store.ReserveTask(ctx, t, now, c.Config.concurrency())
 	case "waiting_approval", "resuming":
 		// Finish removal of the old generation even if a decision arrived before suspension.
 		if t.Sandbox != "suspended" {
-			gone, err := c.Kube.Remove(ctx, c.Config, t, false)
+			gone, err := c.Executor.Stop(ctx, t)
 			if err != nil {
 				return err
 			}
 			if !gone {
 				break
 			}
-			t.PodUID = ""
+			t.InstanceID = ""
 			t.Sandbox = "suspended"
 		}
 		if t.Approval == nil {
@@ -167,39 +168,62 @@ func (c *Control) reconcile(ctx context.Context, t state.Task, now time.Time) er
 			t.Generation++
 			t.Sandbox = "resuming"
 			t.Phase = "provisioning"
-			return c.Store.ReserveTask(ctx, t, now, c.Config.MaxPods)
+			return c.Store.ReserveTask(ctx, t, now, c.Config.concurrency())
 		case "denied", "expired":
 			t.Phase = "reporting"
 			t.Outcome = "未执行：" + t.Approval.Decision
 		default:
 			next = minTime(t.Approval.Expires, t.Deadline)
 		}
-	case "provisioning":
-		r, err := c.Kube.Ensure(ctx, c.Config, t, s)
+	case "recovering_runtime":
+		gone, err := c.Executor.Stop(ctx, t)
 		if err != nil {
 			return err
 		}
-		if r.exited() {
+		if !gone {
+			break
+		}
+		t.Generation++
+		t.InstanceID = ""
+		t.Sandbox = "resuming"
+		t.Phase = "provisioning"
+		return c.Store.ReserveTask(ctx, t, now, c.Config.concurrency())
+	case "provisioning":
+		r, err := c.Executor.Ensure(ctx, t, s)
+		if err != nil {
+			return err
+		}
+		if r.Exited {
 			t.Phase = "reporting"
 			t.Outcome = "沙箱在就绪前退出，需要人工接手"
 			break
 		}
-		if r.Status.Phase == "Running" && r.Metadata.Deleting == nil {
-			t.PodUID = r.Metadata.UID
+		if r.Ready {
+			t.InstanceID = r.ID
 			t.Sandbox = "running"
 			t.Phase = "diagnosing"
-			if t.Approval != nil {
+			if t.Action == "confirmed" {
+				t.Phase = "verifying"
+			} else if t.Approval != nil {
 				t.Phase = "executing"
 			}
 		}
 	case "diagnosing", "planning", "executing", "verifying":
-		var r kubeResource
-		path := "/api/v1/namespaces/" + c.Config.Namespace + "/pods/" + podName(t)
-		err := c.Kube.request(ctx, "GET", path, nil, &r)
-		if err != nil && !hasStatus(err, 404) {
+		r, err := c.Executor.Inspect(ctx, t)
+		if err != nil {
 			return err
 		}
-		if err != nil || r.Metadata.UID != t.PodUID || r.Metadata.Deleting != nil || r.exited() {
+		if r.ID != t.InstanceID || r.Exited {
+			// A portable worker may be interrupted by a controller/container restart.
+			if backendName(s.Backend) != "k8s" && t.RuntimeRestarts < 2 {
+				t.RuntimeRestarts++
+				t.Sandbox = "resuming"
+				if t.Action == "in_flight" {
+					return c.recoverAction(ctx, t, s, now)
+				}
+				t.Phase = "recovering_runtime"
+				return c.Store.SaveTask(ctx, t, now, nil)
+			}
 			// A lost write response is not permission to issue another write.
 			if t.Action == "in_flight" || t.Action == "confirmed" {
 				t.Sandbox = "lost"
@@ -214,7 +238,7 @@ func (c *Control) reconcile(ctx context.Context, t state.Task, now time.Time) er
 	case "reporting":
 		return c.close(ctx, t, s, now)
 	case "closed":
-		gone, err := c.Kube.Remove(ctx, c.Config, t, false)
+		gone, err := c.Executor.Stop(ctx, t)
 		if err != nil {
 			return err
 		}
@@ -236,7 +260,7 @@ func (c *Control) reconcile(ctx context.Context, t state.Task, now time.Time) er
 			if Digest(t.Report) != t.ReportDigest {
 				return errors.New("archive checksum mismatch")
 			}
-			gone, err = c.Kube.Remove(ctx, c.Config, t, true)
+			gone, err = c.Executor.Release(ctx, t)
 			if err != nil {
 				return err
 			}
@@ -397,46 +421,8 @@ func (c *Control) Decide(ctx context.Context, id, approval, digest, actor, decis
 	}
 	return ErrConflict
 }
-func (c *Control) readDeployment(ctx context.Context, r Rule) (Deployment, error) {
-	var d Deployment
-	var result struct {
-		Metadata struct {
-			UID, ResourceVersion string
-			Generation           int64
-			Annotations          map[string]string
-		}
-		Spec struct {
-			Replicas *int
-			Template struct {
-				Spec struct {
-					Containers []struct{ Name, Image string }
-				}
-			}
-		}
-		Status struct {
-			ObservedGeneration                                int64
-			ReadyReplicas, UpdatedReplicas, AvailableReplicas int
-		}
-	}
-	err := c.Kube.request(ctx, "GET", deploymentPath(r), nil, &result)
-	if err != nil {
-		return d, err
-	}
-	for i, container := range result.Spec.Template.Spec.Containers {
-		if container.Name == r.Container {
-			d = Deployment{HasAnnotations: result.Metadata.Annotations != nil, UID: result.Metadata.UID, Version: result.Metadata.ResourceVersion, Image: container.Image, Index: i, ActionID: result.Metadata.Annotations["voyantia.io/action"]}
-			n := result.Spec.Replicas
-			d.Ready = n != nil && *n > 0 && result.Status.ObservedGeneration >= result.Metadata.Generation && result.Status.ReadyReplicas == *n && result.Status.UpdatedReplicas == *n && result.Status.AvailableReplicas == *n
-			return d, nil
-		}
-	}
-	return d, errors.New("configured container not found")
-}
-func deploymentPath(r Rule) string {
-	return "/apis/apps/v1/namespaces/" + r.Namespace + "/deployments/" + r.Deployment
-}
 func (c *Control) recoverAction(ctx context.Context, t state.Task, s Snapshot, now time.Time) error {
-	d, err := c.readDeployment(ctx, s.Rule)
+	d, err := c.target(s.Rule).Observe(ctx, s.Rule)
 	if err != nil {
 		if !now.Before(t.Deadline) {
 			t.Action = "unknown"
@@ -458,7 +444,9 @@ func (c *Control) recoverAction(ctx context.Context, t state.Task, s Snapshot, n
 	} else {
 		t.Action = "confirmed"
 		t.Phase = "verifying"
-		if t.Sandbox != "running" {
+		if t.Sandbox == "resuming" {
+			t.Phase = "recovering_runtime"
+		} else if t.Sandbox != "running" {
 			t.Phase = "reporting"
 			t.Outcome = "动作已确认，缺少复检结果"
 		}
@@ -485,7 +473,7 @@ func (c *Control) execute(ctx context.Context, t state.Task, s Snapshot, now tim
 		t.Outcome = "授权或策略已失效，未执行处置"
 		return c.Store.SaveTask(ctx, t, now.Add(30*time.Second), nil)
 	}
-	target, err := c.readDeployment(ctx, s.Rule)
+	target, err := c.target(s.Rule).Observe(ctx, s.Rule)
 	if err != nil {
 		return err
 	}
@@ -499,20 +487,13 @@ func (c *Control) execute(ctx context.Context, t state.Task, s Snapshot, now tim
 		return err
 	}
 	t.Version++
-	// JSON Patch tests fence the external resource even across an ambiguous HTTP response.
-	idx := fmt.Sprintf("/spec/template/spec/containers/%d", target.Index)
-	patch := []object{{"op": "test", "path": "/metadata/uid", "value": target.UID}, {"op": "test", "path": "/metadata/resourceVersion", "value": target.Version}, {"op": "test", "path": idx + "/name", "value": s.Rule.Container}, {"op": "test", "path": idx + "/image", "value": target.Image}, {"op": "replace", "path": idx + "/image", "value": s.Rule.RestoreImage}}
-	if !target.HasAnnotations {
-		patch = append(patch, object{"op": "add", "path": "/metadata/annotations", "value": object{}})
-	}
-	patch = append(patch, object{"op": "add", "path": "/metadata/annotations/voyantia.io~1action", "value": t.Approval.ID})
 	if !time.Now().Before(t.Approval.Expires) || !time.Now().Before(t.Deadline) {
 		return ErrConflict
 	}
 	writeCtx, cancel := context.WithDeadline(ctx, minTime(t.Deadline, t.Approval.Expires))
 	defer cancel()
 	// Both successful and ambiguous responses require a resource readback.
-	_ = c.Kube.request(writeCtx, "PATCH", deploymentPath(s.Rule), patch, nil)
+	_ = c.target(s.Rule).Restore(writeCtx, s.Rule, target, t.Approval.ID)
 	return c.recoverAction(ctx, t, s, time.Now().UTC())
 }
 func (c *Control) metric(ctx context.Context, service, kind string, at time.Time) (*float64, error) {

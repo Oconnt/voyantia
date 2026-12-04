@@ -178,7 +178,7 @@ func (k *Kubernetes) Remove(ctx context.Context, c Config, t state.Task, volume 
 	if err != nil {
 		return false, err
 	}
-	if !owns(r, c, t) || (!volume && t.PodUID != "" && t.PodUID != r.Metadata.UID) {
+	if !owns(r, c, t) || (!volume && t.InstanceID != "" && t.InstanceID != r.Metadata.UID) {
 		return false, errors.New("refuse cleanup of a different resource")
 	}
 	if r.Metadata.Deleting != nil {
@@ -191,7 +191,7 @@ func (k *Kubernetes) Remove(ctx context.Context, c Config, t state.Task, volume 
 	return false, err
 }
 func (k *Kubernetes) Authenticate(ctx context.Context, c Config, t state.Task, token string) bool {
-	if token == "" || t.PodUID == "" || t.Sandbox != "running" {
+	if token == "" || t.InstanceID == "" || t.Sandbox != "running" {
 		return false
 	}
 	var review struct {
@@ -207,7 +207,7 @@ func (k *Kubernetes) Authenticate(ctx context.Context, c Config, t state.Task, t
 	err := k.request(ctx, "POST", "/apis/authentication.k8s.io/v1/tokenreviews", object{"apiVersion": "authentication.k8s.io/v1", "kind": "TokenReview", "spec": object{"token": token, "audiences": []string{"voyantia-ax"}}}, &review)
 	st := review.Status
 	ids := st.User.Extra["authentication.kubernetes.io/pod-uid"]
-	return err == nil && st.Authenticated && len(st.Audiences) == 1 && st.Audiences[0] == "voyantia-ax" && st.User.Username == "system:serviceaccount:"+c.Namespace+":voyantia-sandbox" && len(ids) == 1 && ids[0] == t.PodUID
+	return err == nil && st.Authenticated && len(st.Audiences) == 1 && st.Audiences[0] == "voyantia-ax" && st.User.Username == "system:serviceaccount:"+c.Namespace+":voyantia-sandbox" && len(ids) == 1 && ids[0] == t.InstanceID
 }
 
 func (r kubeResource) exited() bool {
@@ -286,4 +286,65 @@ func (k *Kubernetes) checkIsolation(ctx context.Context, c Config) error {
 		return forbidden
 	}
 	return nil
+}
+
+func (k *Kubernetes) Observe(ctx context.Context, r Rule) (Deployment, error) {
+	var d Deployment
+	var result struct {
+		Metadata struct {
+			UID, ResourceVersion string
+			Generation           int64
+			Annotations          map[string]string
+		}
+		Spec struct {
+			Replicas *int
+			Template struct {
+				Spec struct {
+					Containers []struct{ Name, Image string }
+				}
+			}
+		}
+		Status struct {
+			ObservedGeneration                                int64
+			ReadyReplicas, UpdatedReplicas, AvailableReplicas int
+		}
+	}
+	err := k.request(ctx, "GET", deploymentPath(r), nil, &result)
+	if err != nil {
+		return d, err
+	}
+	for i, container := range result.Spec.Template.Spec.Containers {
+		if container.Name == r.Container {
+			d = Deployment{HasAnnotations: result.Metadata.Annotations != nil, UID: result.Metadata.UID, Version: result.Metadata.ResourceVersion, Image: container.Image, Index: i, ActionID: result.Metadata.Annotations["voyantia.io/action"]}
+			n := result.Spec.Replicas
+			d.Ready = n != nil && *n > 0 && result.Status.ObservedGeneration >= result.Metadata.Generation && result.Status.ReadyReplicas == *n && result.Status.UpdatedReplicas == *n && result.Status.AvailableReplicas == *n
+			return d, nil
+		}
+	}
+	return d, errors.New("configured container not found")
+}
+func deploymentPath(r Rule) string {
+	return "/apis/apps/v1/namespaces/" + r.Namespace + "/deployments/" + r.Deployment
+}
+
+func (k *Kubernetes) Restore(ctx context.Context, r Rule, target Deployment, action string) error {
+	// JSON Patch tests fence the external resource even across an ambiguous HTTP response.
+	idx := fmt.Sprintf("/spec/template/spec/containers/%d", target.Index)
+	patch := []object{{"op": "test", "path": "/metadata/uid", "value": target.UID}, {"op": "test", "path": "/metadata/resourceVersion", "value": target.Version}, {"op": "test", "path": idx + "/name", "value": r.Container}, {"op": "test", "path": idx + "/image", "value": target.Image}, {"op": "replace", "path": idx + "/image", "value": r.RestoreImage}}
+	if !target.HasAnnotations {
+		patch = append(patch, object{"op": "add", "path": "/metadata/annotations", "value": object{}})
+	}
+	patch = append(patch, object{"op": "add", "path": "/metadata/annotations/voyantia.io~1action", "value": action})
+	return k.request(ctx, "PATCH", deploymentPath(r), patch, nil)
+}
+
+func kubeClient(conn *KubeConnection) (*Kubernetes, error) {
+	if conn == nil {
+		return InCluster()
+	}
+	client, err := trustedClient(conn.CAFile)
+	if err != nil {
+		return nil, err
+	}
+	return &Kubernetes{URL: strings.TrimRight(conn.URL, "/"), Client: client, TokenFile: conn.TokenFile}, nil
 }

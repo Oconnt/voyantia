@@ -23,6 +23,7 @@ const mcpURL = "http://127.0.0.1:8091/mcp"
 type workload struct {
 	client                          *http.Client
 	endpoint, tokenFile, generation string
+	token                           string
 }
 
 func localWorkload() (*workload, error) {
@@ -36,7 +37,7 @@ func localWorkload() (*workload, error) {
 		return nil, err
 	}
 	client.Timeout = 85 * time.Second
-	return &workload{client, strings.TrimRight(api, "/") + "/v1/ax/runtime/" + id + "/", "/var/run/ax/token", gen}, nil
+	return &workload{client: client, endpoint: strings.TrimRight(api, "/") + "/v1/ax/runtime/" + id + "/", tokenFile: "/var/run/ax/token", generation: gen}, nil
 }
 func (w *workload) call(ctx context.Context, op string, in, out any) error {
 	b, err := json.Marshal(in)
@@ -47,11 +48,15 @@ func (w *workload) call(ctx context.Context, op string, in, out any) error {
 	if err != nil {
 		return err
 	}
-	token, err := os.ReadFile(w.tokenFile)
-	if err != nil {
-		return err
+	token := w.token
+	if w.tokenFile != "" {
+		raw, err := os.ReadFile(w.tokenFile)
+		if err != nil {
+			return err
+		}
+		token = strings.TrimSpace(string(raw))
 	}
-	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("X-AX-Generation", w.generation)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := w.client.Do(req)
@@ -69,11 +74,12 @@ func (w *workload) call(ctx context.Context, op string, in, out any) error {
 }
 
 func sidecarHandler(w *workload) http.Handler {
-	return skills.TaskToolHandler(func(ctx context.Context, name string, args skills.TaskToolArgs) (json.RawMessage, error) {
-		var raw json.RawMessage
-		err := w.call(ctx, name, args, &raw)
-		return raw, err
-	})
+	return skills.TaskToolHandler(w.toolCall)
+}
+func (w *workload) toolCall(ctx context.Context, name string, args skills.TaskToolArgs) (json.RawMessage, error) {
+	var raw json.RawMessage
+	err := w.call(ctx, name, args, &raw)
+	return raw, err
 }
 func ServeTools(ctx context.Context) error {
 	w, err := localWorkload()

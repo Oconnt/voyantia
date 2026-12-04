@@ -1,4 +1,5 @@
 {
+  "backend": "k8s",
   "tenant": "operations",
   "namespace": "voyantia-tasks",
   "control_namespace": "voyantia-system",

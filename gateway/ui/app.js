@@ -55,7 +55,7 @@ window.addEventListener("pageshow", event => {
 });
 list().catch(showError);
 
-const phases = {queued:"等待调度",provisioning:"准备工作区",diagnosing:"采集证据",planning:"制定计划",waiting_approval:"等待审批",executing:"执行处置",verifying:"效果复检",reporting:"生成报告",closed:"已结案"};
+const phases = {queued:"等待调度",provisioning:"准备工作区",recovering_runtime:"重建执行实例",diagnosing:"采集证据",planning:"制定计划",waiting_approval:"等待审批",executing:"执行处置",verifying:"效果复检",reporting:"生成报告",closed:"已结案"};
 const sandboxes = {pending:"待创建",starting:"启动中",running:"运行中",suspending:"正在挂起",suspended:"已挂起",resuming:"恢复中",lost:"实例丢失",terminating:"回收中",awaiting_archive:"保留卷等待归档",retained:"保留工作区",terminated:"已回收"};
 const deliveryStates = {pending:"待投递",sending:"投递中",delivered:"已交付",needs_operator:"需要人工处理"};
 let selected = "";
@@ -78,7 +78,8 @@ async function detail(id) {
     try { await api(path + "/cancel", "POST"); if (selected === id) await detail(id); }
     catch (err) { showError(err); }
   };
-  el("outcome").textContent = record.report?.outcome || phases[flow.phase] || flow.phase;
+  const backend = {local:"本机", docker:"Docker", k8s:"Kubernetes"}[flow.backend];
+  el("outcome").textContent = [record.report?.outcome || phases[flow.phase] || flow.phase, backend].filter(Boolean).join(" · ");
   el("summary").textContent = record.report?.summary || record.message || record.name;
   el("timeline").replaceChildren();
   for (const step of flow.timeline || []) {
