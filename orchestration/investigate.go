@@ -60,12 +60,13 @@ type metricSource interface {
 }
 
 type SREAgent struct {
-	chat       agent.Agent
-	agent      agent.Agent
-	services   map[string]skills.Runbook
-	store      state.Backend
-	prometheus metricSource
-	loki       *skills.Loki
+	readOnlyConfig llmagent.Config
+	chat           agent.Agent
+	agent          agent.Agent
+	services       map[string]skills.Runbook
+	store          state.Backend
+	prometheus     metricSource
+	loki           *skills.Loki
 }
 
 const investigationInstruction = `
@@ -124,11 +125,15 @@ func NewSREAgent(llm model.LLM, cfg SREConfig, store state.Backend) (*SREAgent, 
 	if err != nil {
 		return nil, err
 	}
-	chat, err := newChatAgent(llm, cfg, prometheus, loki)
+	base, err := newReadOnlyConfig(llm, cfg, prometheus, loki)
 	if err != nil {
 		return nil, err
 	}
-	a := &SREAgent{agent: onCall, chat: chat, services: cfg.Services, store: store, loki: loki}
+	chat, err := NewAgent(withRole(base, "sre_chat", "你是只读 SRE 运维助手。根据上下文回答追问。"))
+	if err != nil {
+		return nil, err
+	}
+	a := &SREAgent{agent: onCall, chat: chat, readOnlyConfig: base, services: cfg.Services, store: store, loki: loki}
 	if prometheus != nil {
 		a.prometheus = prometheus
 	}

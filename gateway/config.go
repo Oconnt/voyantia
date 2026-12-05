@@ -12,10 +12,12 @@ import (
 
 	"voyantia/model"
 	"voyantia/orchestration/closedloop"
+	"voyantia/orchestration/workflow"
 	"voyantia/skills"
 )
 
 type Config struct {
+	A2APeers        map[string]workflow.Peer
 	SkillsMPKey     string
 	AX              *closedloop.Config
 	AdminToken      string
@@ -54,6 +56,10 @@ func LoadConfig(path string) (Config, error) {
 		LokiURL:         os.Getenv("LOKI_URL"), LokiToken: os.Getenv("LOKI_TOKEN"), LokiTenant: os.Getenv("LOKI_TENANT"),
 	}
 	var err error
+	cfg.A2APeers, err = workflow.ParsePeers(os.Getenv("AIOPS_A2A_PEERS"), os.Getenv)
+	if err != nil {
+		return Config{}, err
+	}
 	if path := os.Getenv("AIOPS_AX_CONFIG"); path != "" {
 		cfg.AX, err = closedloop.LoadConfig(path)
 		if err != nil {

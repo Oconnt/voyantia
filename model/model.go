@@ -17,6 +17,12 @@ import (
 	"google.golang.org/genai"
 )
 
+// M4 counts thinking and final text against the same completion limit. Use a
+// bounded effort for workflow nodes, which share a deadline across the DAG.
+type miniMaxM4Chat struct{ adkmodel.LLM }
+
+func (miniMaxM4Chat) WorkflowThinkingLevel() genai.ThinkingLevel { return genai.ThinkingLevelLow }
+
 type Config struct {
 	Provider string
 	Name     string
@@ -125,8 +131,13 @@ func newModel(ctx context.Context, c Config, transport http.RoundTripper) (adkmo
 	case "openai", "grok":
 		return openaimodel.NewModel(ctx, c.Name, &openaimodel.ClientConfig{APIKey: c.APIKey, BaseURL: base, API: openaimodel.APIResponses, HTTPClient: client})
 	default:
-		client.Transport = chatTransport{provider: c.Provider, next: transport}
-		return openaimodel.NewModel(ctx, c.Name, &openaimodel.ClientConfig{APIKey: c.APIKey, BaseURL: base, API: openaimodel.APIChatCompletions, HTTPClient: client})
+		m4 := c.Provider == "minimax" && strings.EqualFold(c.Name, "MiniMax-M4")
+		client.Transport = chatTransport{provider: c.Provider, miniMaxM4: m4, next: transport}
+		llm, err := openaimodel.NewModel(ctx, c.Name, &openaimodel.ClientConfig{APIKey: c.APIKey, BaseURL: base, API: openaimodel.APIChatCompletions, HTTPClient: client})
+		if err != nil || !m4 {
+			return llm, err
+		}
+		return miniMaxM4Chat{llm}, nil
 	}
 }
 

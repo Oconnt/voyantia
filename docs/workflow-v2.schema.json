@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Voyantia Workflow v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version","name","description","nodes","edges"],
+  "properties": {
+    "version": {"const": 2},
+    "name": {"type":"string","minLength":1,"maxLength":80},
+    "description": {"type":"string","maxLength":500},
+    "nodes": {"type":"array","minItems":2,"maxItems":33,"items":{"$ref":"#/$defs/node"},"contains":{"properties":{"type":{"const":"start"}}},"minContains":1,"maxContains":1},
+    "edges": {"description":"边的顺序也是多来源输入的合并顺序。agent 和 loop 的 string、array、string[] 输入支持多条不同来源的边。同一 branch 的 yes 和 no 可共同连接至同一 end 字段，运行时选择命中的一路。","type":"array","maxItems":256,"items":{"$ref":"#/$defs/edge"}}
+  },
+  "$defs": {
+    "name": {"type":"string","pattern":"^[a-zA-Z][a-zA-Z0-9_]{0,47}$"},
+    "kind": {"enum":["string","number","boolean","object","array","string[]"]},
+    "port": {"type":"object","additionalProperties":false,"required":["name","type"],"properties":{"name":{"$ref":"#/$defs/name"},"type":{"$ref":"#/$defs/kind"}}},
+    "ports": {"type":"array","maxItems":8,"items":{"$ref":"#/$defs/port"}},
+    "position": {"type":"object","additionalProperties":false,"required":["x","y"],"properties":{"x":{"type":"number","minimum":-10000000,"maximum":10000000},"y":{"type":"number","minimum":-10000000,"maximum":10000000}}},
+    "member":{"type":"object","additionalProperties":false,"required":["name","role"],"oneOf":[{"required":["agent"]},{"required":["peer"]}],"properties":{"name":{"type":"string","minLength":1,"maxLength":80},"role":{"type":"string","minLength":1},"agent":{"type":"string","minLength":1},"peer":{"type":"string","minLength":1}}},
+    "node": {
+      "type":"object","additionalProperties":false,
+      "required":["id","type","position","name","inputs","outputs"],
+      "properties":{
+        "id":{"anyOf":[{"const":"$input"},{"$ref":"#/$defs/name"}]},
+        "type":{"enum":["start","end","branch","loop","agent"]},"position":{"$ref":"#/$defs/position"},
+        "name":{"type":"string","minLength":1,"maxLength":80},"role":{"type":"string"},
+        "agent":{"type":"string","minLength":1},"peer":{"type":"string","minLength":1},
+        "inputs":{"$ref":"#/$defs/ports"},"outputs":{"$ref":"#/$defs/ports"},
+        "loop":{"oneOf":[
+          {"type":"object","additionalProperties":false,"required":["until","max_rounds"],"properties":{"mode":{"const":"until"},"until":{"$ref":"#/$defs/name"},"max_rounds":{"type":"integer","minimum":2,"maximum":8}}},
+          {"type":"object","additionalProperties":false,"required":["mode","max_rounds","members"],"properties":{"mode":{"const":"fixed"},"max_rounds":{"type":"integer","minimum":1,"maximum":20},"record_field":{"type":"string","pattern":"^(?:[a-zA-Z][a-zA-Z0-9_]{0,47})?$","description":"接收完整记录的 array 或 string 输出名。空字符串表示仅存入任务历史。省略时使用兼容的 transcript 字段。"},"output_member":{"type":"string","description":"生成其余输出字段的参与成员名称，默认为首位成员。"},"members":{"type":"array","minItems":1,"maxItems":4,"items":{"$ref":"#/$defs/member"}}}}
+        ]}
+      },
+      "allOf":[
+        {"if":{"properties":{"type":{"const":"start"}}},"then":{"properties":{"id":{"const":"$input"},"inputs":{"maxItems":0},"outputs":{"minItems":1}}},"else":{"properties":{"id":{"$ref":"#/$defs/name"},"inputs":{"minItems":1}}}},
+        {"if":{"properties":{"type":{"const":"end"}}},"then":{"properties":{"outputs":{"maxItems":0}}},"else":{"properties":{"outputs":{"minItems":1}}}},
+        {"if":{"required":["loop"],"properties":{"loop":{"required":["mode"],"properties":{"mode":{"const":"fixed"}}}}},"then":{"properties":{"type":{"const":"loop"},"outputs":{"minItems":1}},"not":{"anyOf":[{"required":["peer"]},{"required":["agent"]}]}},"else":{"if":{"properties":{"type":{"enum":["agent","loop"]}}},"then":{"required":["role"],"properties":{"role":{"minLength":1}},"oneOf":[{"required":["agent"]},{"required":["peer"]}]},"else":{"not":{"anyOf":[{"required":["peer"]},{"required":["agent"]},{"required":["loop"]}]}}}},
+        {"if":{"properties":{"type":{"const":"loop"}}},"then":{"required":["loop"]}},
+        {"if":{"properties":{"type":{"const":"branch"}}},"then":{"properties":{"inputs":{"minItems":2,"maxItems":2,"allOf":[{"contains":{"properties":{"name":{"const":"condition"},"type":{"const":"boolean"}}}},{"contains":{"properties":{"name":{"const":"value"}}}}]},"outputs":{"minItems":2,"maxItems":2,"prefixItems":[{"properties":{"name":{"const":"yes"}}},{"properties":{"name":{"const":"no"}}}]}}}}
+      ]
+    },
+    "edge": {
+      "type":"object","additionalProperties":false,"required":["from","output","to","input"],
+      "properties":{"from":{"anyOf":[{"const":"$input"},{"$ref":"#/$defs/name"}]},"output":{"$ref":"#/$defs/name"},"to":{"$ref":"#/$defs/name"},"input":{"$ref":"#/$defs/name"},"transform":{"enum":["identity","trim","parse","stringify"]}}
+    }
+  }
+}

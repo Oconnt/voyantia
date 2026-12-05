@@ -154,6 +154,14 @@ func (c *control) updateAgent(w http.ResponseWriter, req controlAction) {
 	}
 	next.Additional = maps.Clone(next.Additional)
 	if req.Action == "delete_agent" {
+		for _, def := range next.Workflows {
+			for _, node := range def.AgentNodes() {
+				if node.Agent == id {
+					writeError(w, 409, "请先在工作流「"+def.Name+"」中替换或移除此 Agent")
+					return
+				}
+			}
+		}
 		if backend, ok := c.store.(state.RoutedBackend); ok {
 			busy, err := backend.AgentBusy(c.ctx, id)
 			if err != nil {

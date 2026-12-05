@@ -27,6 +27,7 @@ func (p modelProfile) config() model.Config {
 
 func (s controlSettings) public() controlSettings {
 	s.WebhookServices = publicHooks(s.WebhookServices)
+	s.Workflows = nil
 	s.Additional = nil
 	s.AppliedProfile = nil
 	s.Profiles = maps.Clone(s.Profiles)

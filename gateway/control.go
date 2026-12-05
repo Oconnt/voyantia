@@ -23,12 +23,14 @@ import (
 	"google.golang.org/adk/v2/model"
 	"voyantia/orchestration"
 	"voyantia/orchestration/closedloop"
+	"voyantia/orchestration/workflow"
 	"voyantia/skills"
 	"voyantia/state"
 )
 
 // Storage changes take effect on the next process start, after the old backend closes.
 type controlSettings struct {
+	Workflows          map[string]workflow.Definition    `json:"workflows,omitempty"`
 	WebhookServices    map[string]map[string]hookService `json:"webhook_services,omitempty"`
 	Ingress            map[string]ingressOptions         `json:"agent_ingress,omitempty"`
 	PrimaryID          string                            `json:"primary_agent_id,omitempty"`
@@ -67,6 +69,11 @@ func loadControl(cfg Config) (controlSettings, error) {
 	if err := validateDocuments(saved.Documents); err != nil {
 		return settings, err
 	}
+	for _, def := range saved.Workflows {
+		if _, err := workflow.Compile(def); err != nil {
+			return saved, fmt.Errorf("工作流配置无效：%w", err)
+		}
+	}
 	return saved, validateSkills(saved.Services)
 }
 
@@ -91,17 +98,22 @@ func saveControl(path string, s controlSettings) error {
 }
 
 type control struct {
-	ax          *closedloop.Control
-	streams     map[*websocket.Conn]string
-	ctx         context.Context
-	cfg         Config
-	llm         model.LLM
-	store       state.Backend
-	log         *slog.Logger
-	ingress     sync.RWMutex
-	mu          sync.Mutex
-	settings    controlSettings
-	environment model.LLM
+	workflowRuns chan struct{}
+	taskStore    state.WorkflowTaskBackend
+	activeTasks  map[string]activeWorkflowTask
+	taskWorkers  sync.WaitGroup
+	tasksClosing bool
+	ax           *closedloop.Control
+	streams      map[*websocket.Conn]string
+	ctx          context.Context
+	cfg          Config
+	llm          model.LLM
+	store        state.Backend
+	log          *slog.Logger
+	ingress      sync.RWMutex
+	mu           sync.Mutex
+	settings     controlSettings
+	environment  model.LLM
 	workerGroup
 	others map[string]*workerGroup
 	routes atomic.Pointer[http.Handler]
@@ -239,6 +251,22 @@ func (c *control) handler() (http.Handler, error) {
 	mux.Handle("POST /v1/dashboard/login", origin.Handler(auth(sessions.login)))
 	mux.Handle("POST /v1/dashboard/logout", origin.Handler(http.HandlerFunc(sessions.logout)))
 	mux.HandleFunc("GET /v1/dashboard", sessions.authenticate(auth(c.overview)))
+	c.workflowRuns = make(chan struct{}, 4)
+	c.activeTasks = make(map[string]activeWorkflowTask)
+	if c.taskStore == nil {
+		c.taskStore, _ = c.store.(state.WorkflowTaskBackend)
+	}
+	const tasks = "/v1/dashboard/workflows/{id}/tasks"
+	mux.Handle("POST "+tasks, origin.Handler(sessions.authenticate(auth(c.createWorkflowTask))))
+	mux.HandleFunc("GET "+tasks, sessions.authenticate(auth(c.listWorkflowTasks)))
+	mux.HandleFunc("GET "+tasks+"/{task}", sessions.authenticate(auth(c.getWorkflowTask)))
+	mux.Handle("POST "+tasks+"/{task}/cancel", origin.Handler(sessions.authenticate(auth(c.cancelWorkflowTask))))
+	mux.HandleFunc("GET /v1/dashboard/workflows", sessions.authenticate(auth(c.workflows)))
+	mux.HandleFunc("GET /v1/dashboard/workflows/{id}", sessions.authenticate(auth(c.workflows)))
+	for _, route := range []string{"POST /v1/dashboard/workflows", "PUT /v1/dashboard/workflows/{id}", "DELETE /v1/dashboard/workflows/{id}"} {
+		mux.Handle(route, origin.Handler(sessions.authenticate(auth(c.changeWorkflow))))
+	}
+	mux.Handle("POST /v1/dashboard/workflows/{id}/run", origin.Handler(sessions.authenticate(guard.authorizeWithTimeout("dashboard:manage", sha256.Sum256([]byte(c.cfg.AdminToken)), maxWorkflowTimeout, c.runWorkflow))))
 	market := skills.NewSkillsMP(c.cfg.SkillsMPKey)
 	mux.HandleFunc("GET /v1/dashboard/market/search", sessions.authenticate(auth(marketSearch(market))))
 	mux.HandleFunc("GET /v1/dashboard/market/preview", sessions.authenticate(auth(marketPreview(market))))
@@ -258,6 +286,12 @@ func (c *control) handler() (http.Handler, error) {
 			if id := r.URL.Query().Get("agent"); id != "" && strings.Contains(login, "?next=") {
 				login += "&agent=" + url.QueryEscape(id)
 			}
+			if r.URL.Path == "/ui/workflows.html" && workflowID.MatchString(r.URL.Query().Get("id")) {
+				login += "&id=" + url.QueryEscape(r.URL.Query().Get("id"))
+			}
+			if r.URL.Path == "/ui/workflows.html" && r.URL.Query().Get("new") == "1" {
+				login += "&new=1"
+			}
 			if r.URL.Path == "/ui/incidents.html" && idPattern.MatchString(r.URL.Query().Get("id")) {
 				login += "&id=" + r.URL.Query().Get("id")
 			}
@@ -274,7 +308,7 @@ func (c *control) handler() (http.Handler, error) {
 		}
 		http.Redirect(w, r, target, http.StatusSeeOther)
 	})
-	for _, page := range []string{"incidents", "agent-model", "agent-skills", "gateway", "agent-chat"} {
+	for _, page := range []string{"incidents", "agent-model", "agent-skills", "gateway", "agent-chat", "workflows"} {
 		mux.HandleFunc("GET /ui/"+page+".html", protectedPage)
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

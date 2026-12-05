@@ -168,7 +168,12 @@ PRAGMA user_version=2;`); err != nil {
 		if _, err = tx.ExecContext(ctx, taskHistorySchema); err != nil {
 			return err
 		}
+		fallthrough
 	case 4:
+		if _, err = tx.ExecContext(ctx, workflowTaskSchema); err != nil {
+			return err
+		}
+	case 5:
 	default:
 		return fmt.Errorf("unsupported schema version %d", version)
 	}
@@ -373,6 +378,12 @@ func (s *Store) Counts(ctx context.Context) (map[string]int, error) {
 }
 
 func (s *Store) Prune(ctx context.Context, cutoff time.Time) error {
+	if err := s.ExpireWorkflowTasks(ctx, time.Now()); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM workflow_tasks WHERE finished_at>0 AND finished_at<?", cutoff.UnixMilli()); err != nil {
+		return err
+	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM incidents WHERE state IN ('completed','failed') AND updated_at<? AND NOT EXISTS(SELECT 1 FROM ax_tasks WHERE ax_tasks.id=incidents.id AND (due>=0 OR json_extract(document,'$.sandbox')='retained')) AND NOT EXISTS(SELECT 1 FROM ax_deliveries WHERE task_id=incidents.id AND state!='delivered')`, cutoff.UnixMilli()); err != nil {
 		return err
 	}

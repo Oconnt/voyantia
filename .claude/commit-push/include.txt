@@ -1,0 +1,6 @@
+# Voyantia 项目专属的「永远纳入」规则。
+# 通用规则见 ~/.claude/skills/commit-push/scripts/include.txt。
+
+# gateway/ui/workflow-dist 是前端构建产物，被 gateway/ui.go 的 //go:embed ui 嵌进二进制。
+# 不入库的话别人拉下代码直接编译失败，必须一起提交。
+gateway/ui/workflow-dist/*

@@ -16,6 +16,11 @@ form.onsubmit = async event => {
     const requested=params.get("next"), agent=params.get("agent");
     const next=requested==="agent-ingress" ? "gateway" : requested;
     const incident=params.get("id");
+    if (next==="workflows") {
+      const mode = params.get("new");
+      location.replace("workflows.html" + (/^[a-zA-Z0-9]{16,64}$/.test(incident || "") ? "?id="+encodeURIComponent(incident) : mode==="1" ? "?new=1" : ""));
+      return;
+    }
     if (next==="incidents" && /^[a-f0-9]{64}$/.test(incident || "")) { location.replace("incidents.html?id="+incident); return; }
     location.replace(["incidents","agent-model","agent-skills","gateway","agent-chat"].includes(next) ? next + ".html" + (agent ? "?agent="+encodeURIComponent(agent) : "") : "./");
   } catch (error) {

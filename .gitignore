@@ -16,3 +16,5 @@
 /deploy/workspaces/
 # IDE project files.
 /.idea/
+
+/frontend/workflow/node_modules/

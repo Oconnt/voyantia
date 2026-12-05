@@ -27,6 +27,16 @@ func Serve(ctx context.Context, cfg Config, llm model.LLM, logger *slog.Logger) 
 	}
 	defer store.Close()
 	manager := &control{ctx: ctx, cfg: cfg, settings: settings, llm: llm, log: logger, store: store}
+	// Custom incident backends can implement workflow history or use a local companion database.
+	var taskFallback *state.Store
+	if _, ok := store.(state.WorkflowTaskBackend); !ok {
+		taskFallback, err = state.OpenStore(ctx, cfg.ControlFile+".workflow-tasks.sqlite")
+		if err != nil {
+			return err
+		}
+		defer taskFallback.Close()
+		manager.taskStore = taskFallback
+	}
 	if err := manager.configureAX(ctx); err != nil {
 		return err
 	}
@@ -65,6 +75,9 @@ func Serve(ctx context.Context, cfg Config, llm model.LLM, logger *slog.Logger) 
 		group.Go(func() { manager.ax.Run(workerCtx) })
 		group.Go(func() { manager.ax.RunDeliveries(workerCtx) })
 	}
+	if taskFallback != nil {
+		group.Go(func() { orchestration.Maintain(workerCtx, taskFallback, cfg.Retention, logger) })
+	}
 	group.Go(func() { orchestration.Maintain(workerCtx, store, cfg.Retention, logger) })
 	logger.Info("incident gateway listening", "address", listener.Addr().String(), "workers", cfg.Workers)
 	done := make(chan error, 1)
@@ -88,11 +101,16 @@ func Serve(ctx context.Context, cfg Config, llm model.LLM, logger *slog.Logger) 
 		_ = server.Close()
 	}
 	manager.mu.Lock()
+	manager.tasksClosing = true
+	for _, task := range manager.activeTasks {
+		task.cancel(context.Canceled)
+	}
 	manager.stop()
 	for _, g := range manager.others {
 		g.stop()
 	}
 	manager.mu.Unlock()
+	manager.taskWorkers.Wait()
 	group.Wait()
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err

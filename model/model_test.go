@@ -2,18 +2,69 @@ package model
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 
 	adkmodel "google.golang.org/adk/v2/model"
+	"google.golang.org/adk/v2/model/openaimodel"
 	"google.golang.org/genai"
 )
 
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestMiniMaxCompletionWithoutFinalText(t *testing.T) {
+	for _, tc := range []struct {
+		finish, content string
+		want            error
+	}{
+		{"length", "", ErrCompletionTokenLimit},
+		{"stop", "", openaimodel.ErrNoTextOrToolContent},
+		{"stop", "answer", nil},
+		{"length", "partial", nil},
+	} {
+		t.Run(tc.finish+"_"+tc.content, func(t *testing.T) {
+			calls := 0
+			transport := roundTrip(func(r *http.Request) (*http.Response, error) {
+				calls++
+				var payload map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := payload["reasoning_effort"]; ok {
+					t.Error("effort set on ordinary model call")
+				}
+				wire := `{"choices":[{"index":0,"finish_reason":"` + tc.finish + `","message":{"role":"assistant","reasoning_content":"internal","content":"` + tc.content + `"}}]}`
+				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(wire)), Request: r}, nil
+			})
+			llm, err := newModel(t.Context(), Config{Provider: "minimax", Name: "MiniMax-M4", APIKey: "sample"}, transport)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := &adkmodel.LLMRequest{Contents: []*genai.Content{genai.NewContentFromText("test", genai.RoleUser)}}
+			events := 0
+			for resp, err := range llm.GenerateContent(t.Context(), req, false) {
+				events++
+				if !errors.Is(err, tc.want) {
+					t.Fatalf("error %v, want %v", err, tc.want)
+				}
+				if err == nil && (len(resp.Content.Parts) != 1 || resp.Content.Parts[0].Text != tc.content) {
+					t.Fatal("incorrect visible text")
+				}
+				if err == nil && tc.finish == "length" && resp.FinishReason != genai.FinishReasonMaxTokens {
+					t.Fatal("lost finish reason")
+				}
+			}
+			if events != 1 || calls != 1 {
+				t.Fatalf("events %d, upstream calls %d", events, calls)
+			}
+		})
+	}
+}
 
 func TestProviderReportProtocols(t *testing.T) {
 	for provider := range endpoints {

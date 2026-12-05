@@ -1,0 +1,18 @@
+# Voyantia 项目专属的「无关文件」规则。
+# 通用规则见 ~/.claude/skills/commit-push/scripts/exclude.txt。
+
+# 本地部署配置与密钥：仓库里只保留 *.example 模板
+/deploy/.env
+/deploy/services.json
+/deploy/ax.json
+/deploy/alertmanager.voyantia.token
+/deploy/ax-tls/
+/deploy/workspaces/
+
+# 控制台状态文件（存明文模型 API key）
+/voyantia-control.json
+
+# 运行期数据库
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

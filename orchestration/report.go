@@ -2,6 +2,7 @@ package orchestration
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -18,6 +19,9 @@ func GenerateReport(ctx context.Context, onCall agent.Agent, question string, ma
 
 	return runText(ctx, engine, "incident", question, maxCalls)
 }
+
+var errNoModelText = errors.New("Agent 未返回文本报告")
+
 func runText(ctx context.Context, engine *runner.Runner, sessionID, question string, maxCalls int) (string, error) {
 	message := genai.NewContentFromText(question, genai.RoleUser)
 	var report strings.Builder
@@ -41,7 +45,7 @@ func runText(ctx context.Context, engine *runner.Runner, sessionID, question str
 		return "", err
 	}
 	if strings.TrimSpace(report.String()) == "" {
-		return "", fmt.Errorf("Agent 未返回文本报告")
+		return "", errNoModelText
 	}
 	return report.String(), nil
 }

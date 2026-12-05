@@ -1,0 +1,156 @@
+{
+  "version": 2,
+  "name": "事故复检分流",
+  "description": "按业务输入决定是否进入 Agent 复检。",
+  "nodes": [
+    {
+      "id": "$input",
+      "type": "start",
+      "name": "业务输入",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "role": "",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "review",
+          "type": "boolean"
+        },
+        {
+          "name": "event",
+          "type": "object"
+        }
+      ]
+    },
+    {
+      "id": "route",
+      "type": "branch",
+      "name": "是否复检",
+      "position": {
+        "x": 330,
+        "y": 0
+      },
+      "role": "",
+      "inputs": [
+        {
+          "name": "condition",
+          "type": "boolean"
+        },
+        {
+          "name": "value",
+          "type": "object"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "yes",
+          "type": "object"
+        },
+        {
+          "name": "no",
+          "type": "object"
+        }
+      ]
+    },
+    {
+      "id": "quality",
+      "type": "loop",
+      "name": "事故复检",
+      "position": {
+        "x": 660,
+        "y": -120
+      },
+      "role": "核对事件信息，完整时将 verified 设置为 true。",
+      "inputs": [
+        {
+          "name": "event",
+          "type": "object"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "event",
+          "type": "object"
+        },
+        {
+          "name": "verified",
+          "type": "boolean"
+        }
+      ],
+      "agent": "sre",
+      "loop": {
+        "until": "verified",
+        "max_rounds": 3
+      }
+    },
+    {
+      "id": "reviewed",
+      "type": "end",
+      "name": "复检输出",
+      "position": {
+        "x": 990,
+        "y": -120
+      },
+      "role": "",
+      "inputs": [
+        {
+          "name": "result",
+          "type": "string"
+        }
+      ],
+      "outputs": []
+    },
+    {
+      "id": "direct",
+      "type": "end",
+      "name": "直接输出",
+      "position": {
+        "x": 660,
+        "y": 140
+      },
+      "role": "",
+      "inputs": [
+        {
+          "name": "event",
+          "type": "object"
+        }
+      ],
+      "outputs": []
+    }
+  ],
+  "edges": [
+    {
+      "from": "$input",
+      "output": "review",
+      "to": "route",
+      "input": "condition"
+    },
+    {
+      "from": "$input",
+      "output": "event",
+      "to": "route",
+      "input": "value"
+    },
+    {
+      "from": "route",
+      "output": "yes",
+      "to": "quality",
+      "input": "event"
+    },
+    {
+      "from": "quality",
+      "output": "event",
+      "to": "reviewed",
+      "input": "result",
+      "transform": "stringify"
+    },
+    {
+      "from": "route",
+      "output": "no",
+      "to": "direct",
+      "input": "event"
+    }
+  ]
+}

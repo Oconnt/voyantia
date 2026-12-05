@@ -64,7 +64,8 @@ AIOPS_URL=http://127.0.0.1:8080 AIOPS_SERVICE=checkout sh deploy/smoke.sh   # ne
 cmd/aiops              thin main(); dispatches the four roles (-ask/-evidence, -serve, -ax-runtime, -ax-tools)
   └── gateway          HTTP server, auth, dashboard, agent lifecycle, event routing, AX wiring
         ├── orchestration            ADK agent, evidence packet, report validation
-        │     └── closedloop         AX control plane + sandbox runtime (task state machine)
+        │     ├── closedloop         AX control plane + sandbox runtime (task state machine)
+        │     └── workflow           workflow v2 graph compiler, runner, canvas layout, A2A peers
         ├── model                   provider selection + HTTP shims for OpenAI-compatible APIs
         ├── skills                  Prometheus/Loki clients, snapshot catalog, SKILL.md parsing, MCP surface
         └── state                   SQLite incident queue + task store (Backend / TaskBackend)
@@ -109,6 +110,16 @@ Event identity: `ID = CorrelationID = sha256(identity parts joined by \x00)`, wh
 3. **Investigate** — `orchestration.SREAgent.Investigate` builds a `Packet`: the alert, the service runbook, recent changes from the store (window `[startedAt-1h, min(now, startedAt+1h)]`), and readings sampled at `before` / `onset` / `current` (plus `resolved`). With Prometheus configured that's 3 metrics × 3–4 timestamps; with Loki, one log-error count per timestamp. All queries run concurrently. Each reading carries a status of `available`, `missing`, `unavailable`, or `invalid` — these are distinct and must stay distinct.
 4. **Report** — the ADK agent gets the packet as JSON with a `response_schema` of `{summary, impact, facts[{text, evidence_ids}], hypotheses[], actions[], gaps[]}`. `validateReport` rejects the output unless every fact has non-empty `evidence_ids` and every cited ID exists in the packet (a reading ID, the literal `alert`, or `change:<id>`).
 5. **Finish** — `store.Finish` writes evidence + report and moves to `completed`, `failed`, or back to `queued` with a 30s×attempt backoff until `attempt_limit` (3). The UPDATE is fenced on `state='running' AND attempts=? AND lease_until>?`; a stale worker gets `ErrLeaseLost` and its write is dropped. `POST /v1/incidents/{id}/retry` re-arms a failed incident.
+
+### Workflow subsystem
+
+A **workflow** is a user-authored DAG that chains several read-only agent calls into one run. It is the third execution path alongside triage and AX, and it is *not* a remediation path: workflow nodes use the same read-only tool surface as the triage agent (`orchestration/chat.go` → `newReadOnlyConfig`), so a workflow can observe and report but never change production.
+
+- **Definition** — `orchestration/workflow/graph.go` defines the v2 contract: nodes carry an output signature (`string`, `number`, `boolean`, `object`, `array`), edges carry a field-level transform, and `Compile` rejects duplicate edges, unknown ports, type mismatches and DAG cycles. `docs/workflow-v2.schema.json` is the published schema; `docs/workflow-v2.example.json` is a runnable example.
+- **Execution** — `orchestration/workflow/run.go` runs a compiled graph: a node fires only once *all* of its upstream inputs are ready, fan-in joins multiple upstream outputs into one input (strings joined by a blank line, arrays concatenated), and a node whose branch was not taken is marked `skipped` rather than failed. `fixed_loop.go` implements the two loop shapes: fixed rounds with parallel members, and condition-driven re-check.
+- **Remote targets** — `orchestration/workflow/peer.go` calls A2A 1.0 `message:send` endpoints registered in `AIOPS_A2A_PEERS` (`{"alias":{"url":"https://…","token_env":"…"}}`). The gateway appends `/message:send`; the peer must return a JSON object matching the node's output signature. Clients cannot name a destination — only an alias that the operator registered.
+- **Persistence** — definitions live in the control document (`controlSettings.Workflows`); each run is a row in `workflow_tasks` (`state/workflow_task.go`) holding the submitted definition snapshot, the inputs and the per-node results. A run survives a dashboard refresh, and each gateway runs at most 4 concurrent workflows.
+- **The editor** — `frontend/workflow/` is a React Flow canvas. Its build output `gateway/ui/workflow-dist/` is `go:embed`-ed, so source and bundle must be committed together.
 
 ### AX closed-loop lifecycle (opt-in)
 
@@ -192,7 +203,7 @@ The dashboard adds a cookie session (`voyantia_dashboard`, 8h lifetime, `HttpOnl
 
 `state.Backend` is the incident-queue interface; `state.RoutedBackend` adds `ClaimFor`/`AgentBusy` for per-agent queues; `state.TaskBackend` (`state/task.go:82`) adds the AX task operations. The gateway type-asserts for these and returns 503 when the backend doesn't support them (the `memory` backend is rejected outright for AX).
 
-Backends are registered in a factory map (`sqlite`, `memory`); `AIOPS_STORAGE_BACKEND` selects one. The schema migrates forward via `PRAGMA user_version` inside a transaction — **currently at v4**:
+Backends are registered in a factory map (`sqlite`, `memory`); `AIOPS_STORAGE_BACKEND` selects one. The schema migrates forward via `PRAGMA user_version` inside a transaction — **currently at v5**:
 
 | version | contents |
 | --- | --- |
@@ -200,6 +211,7 @@ Backends are registered in a factory map (`sqlite`, `memory`); `AIOPS_STORAGE_BA
 | v1 | `incidents.agent_id` column + index |
 | v2 | `taskSchema` → `ax_tasks`, `ax_deliveries` (`user_version=3`) |
 | v3 | `taskHistorySchema` → `ax_history`, `ax_observations` (`user_version=4`) |
+| v4 | `workflowTaskSchema` → `workflow_tasks` (`user_version=5`) |
 
 `ax_owner` is created lazily by `BindTenant` and is deliberately *not* version-gated.
 
@@ -229,7 +241,9 @@ MiniMax is special-cased twice: a base URL ending in `/anthropic` selects the An
 
 The `control` struct multiplexes two route sets: `control.handler()` owns `/ui/*`, `/v1/dashboard/*`, `/v1/ax/*`, and the new ingress routes; a separate `Gateway` handler (rebuilt via `c.routes` when services change) owns `/v1/alertmanager`, `/v1/changes`, `/v1/incidents*`, `/metrics`, `/healthz`, `/readyz`. Requests that are not matched fall through to `c.routes.Load()`.
 
-The frontend is vanilla JS/HTML/CSS in `gateway/ui/`, embedded with `go:embed` — **no build step, no npm**. Files are served with a strict CSP (`default-src 'self'`). Adding a page means adding the HTML to the protected-page list in `control.handler()`.
+The dashboard frontend is vanilla JS/HTML/CSS in `gateway/ui/`, embedded with `go:embed`. Files are served with a strict CSP (`default-src 'self'`). Adding a page means adding the HTML to the protected-page list in `control.handler()`.
+
+The **workflow editor** is the one exception: it is a React + React Flow app in `frontend/workflow/` (TypeScript, esbuild, Dagre). `npm run build` regenerates `gateway/ui/workflow-dist/`, which is `go:embed`-ed and therefore **must be committed** alongside the source. `node_modules/` is gitignored; `package-lock.json` is committed so the bundle is reproducible.
 
 Model profiles: editing the profile that is currently active stores the old snapshot in `AppliedProfile`, so the running agent keeps its configuration until an explicit "activate"; the dashboard surfaces this as `model_changes_pending`.
 
@@ -281,6 +295,8 @@ Sandbox env vars injected by the control plane: `AX_CONTROL_URL`, `AX_TASK_ID`, 
 
 **When AX is on**, `PROMETHEUS_URL` and `LOKI_URL` must be HTTPS (`gateway/ax.go:44`), `AIOPS_DB` must be a durable SQLite path (the `memory` backend is rejected), and the control plane must run in-cluster (`KUBERNETES_SERVICE_HOST` is required). `KUBERNETES_SERVICE_HOST/PORT_HTTPS` are injected by Kubernetes.
 
+`AIOPS_A2A_PEERS` registers the remote agents a workflow node may target: a JSON object of `{"alias":{"url":"https://host/base","token_env":"NAME"}}`. `url` must be HTTPS and carries no userinfo, query or fragment; the gateway appends `/message:send`. `token_env` names the env var holding the bearer token — the token itself is never stored in the control file. Peers without `token_env` are called unauthenticated. Only registered aliases are selectable in the editor, so a client cannot name an arbitrary destination.
+
 ## Tests
 
 Tests are plain stdlib `testing` (no assertion library), use `t.Context()` and `t.TempDir()`, and drive the HTTP layer through `httptest.NewRequest`/`httptest.NewRecorder` rather than mocking handlers. `state` tests exercise the real SQLite store (including lease expiry and fencing); `model` tests use a fake `http.RoundTripper` to assert the request-body rewrites; `orchestration` tests stub the LLM with a `model.LLM` implementation. The AX tests cover the phase machine, delivery idempotency, and the routing equivalences (HTTP vs WS, `/v1/alertmanager` vs `/v1/gateway/webhook`). There are no tests for the `gateway/ui` frontend.
@@ -325,3 +341,10 @@ Note that the design doc's "AX egress gateway" is a *logical* component, not a s
 | AX MCP tool surface | `skills/task_mcp.go` |
 | Incident queue schema | `state/store.go` |
 | Task store schema and operations | `state/task.go` |
+| Workflow definition, compile and validation | `orchestration/workflow/graph.go`, `orchestration/workflow/workflow_errors.go` |
+| Workflow execution and loops | `orchestration/workflow/run.go`, `orchestration/workflow/fixed_loop.go` |
+| Workflow canvas layout | `orchestration/workflow/canvas.go` |
+| A2A peer calls | `orchestration/workflow/peer.go` |
+| Workflow dashboard API | `gateway/workflows.go`, `gateway/workflow_tasks.go` |
+| Workflow task schema | `state/workflow_task.go` |
+| Workflow editor source | `frontend/workflow/` (built into `gateway/ui/workflow-dist/`) |

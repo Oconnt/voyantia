@@ -3,6 +3,7 @@ package model
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,8 +12,9 @@ import (
 // chatTransport bridges differences in compatible providers' Chat Completions
 // dialects. ADK owns message conversion, function calls, tool results and streaming.
 type chatTransport struct {
-	provider string
-	next     http.RoundTripper
+	provider  string
+	miniMaxM4 bool
+	next      http.RoundTripper
 }
 
 func (t chatTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -24,7 +26,7 @@ func (t chatTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
 		return nil, err
 	}
-	if limit, ok := body["max_completion_tokens"]; ok {
+	if limit, ok := body["max_completion_tokens"]; ok && !t.miniMaxM4 {
 		body["max_tokens"] = limit
 		delete(body, "max_completion_tokens")
 	}
@@ -82,5 +84,54 @@ func (t chatTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	outgoing.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(encoded)), nil }
 	outgoing.Body, _ = outgoing.GetBody()
 	outgoing.ContentLength = int64(len(encoded))
-	return t.next.RoundTrip(outgoing)
+	resp, err := t.next.RoundTrip(outgoing)
+	if err == nil && t.miniMaxM4 && resp.StatusCode == http.StatusOK && string(body["stream"]) != "true" {
+		resp.Body = &miniMaxCompletionBody{ReadCloser: resp.Body}
+	}
+	return resp, err
+}
+
+// ErrCompletionTokenLimit identifies an exhausted budget even if no visible
+// text survived. ADK otherwise discards finish_reason for empty completions.
+var ErrCompletionTokenLimit = errors.New("generation reached the completion token limit")
+
+type miniMaxCompletionBody struct {
+	io.ReadCloser
+	prefix   []byte
+	tooLarge bool
+}
+
+// Keep the normal SDK reader and retry semantics. Report a terminal model
+// error only after the HTTP request succeeded and the full JSON was received.
+func (b *miniMaxCompletionBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	const maxDiagnosticSize = 256 << 10
+	if !b.tooLarge {
+		if len(b.prefix)+n > maxDiagnosticSize {
+			b.prefix, b.tooLarge = nil, true
+		} else {
+			b.prefix = append(b.prefix, p[:n]...)
+		}
+	}
+	if err == io.EOF && len(b.prefix) > 0 {
+		var reply struct {
+			Choices []struct {
+				Finish  string `json:"finish_reason"`
+				Message struct {
+					Content string
+					Refusal string
+					Tools   []json.RawMessage `json:"tool_calls"`
+				}
+			}
+		}
+		decoded := json.Unmarshal(b.prefix, &reply)
+		b.prefix = nil
+		if decoded == nil && len(reply.Choices) != 0 {
+			first := reply.Choices[0]
+			if first.Finish == "length" && first.Message.Content == "" && first.Message.Refusal == "" && len(first.Message.Tools) == 0 {
+				return n, ErrCompletionTokenLimit
+			}
+		}
+	}
+	return n, err
 }

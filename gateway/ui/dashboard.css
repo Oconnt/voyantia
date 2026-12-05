@@ -29,7 +29,7 @@
 .cards.queue-counts{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:480px){.queue-counts article{padding:10px}.agent-row .actions{gap:6px}.agent-row button{padding:6px 10px}}
 
-.config-link{display:inline-block;text-decoration:none;color:inherit;background:white;border:1px solid #bbcaca;border-radius:6px;padding:6px 15px}
+:where(.config-link){display:inline-block;text-decoration:none;color:inherit;background:white;border:1px solid #bbcaca;border-radius:6px;padding:6px 15px}
 .config-form{margin-top:20px}.config-form fieldset{border:0;padding:0;margin:0}.config-form select{max-width:100%}.config-form #result:not(:empty){margin-top:14px}
 
 .agent-menu{position:relative;margin-left:auto}
