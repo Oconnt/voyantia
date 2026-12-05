@@ -32,12 +32,58 @@ func executionTimeout(def workflow.Definition) time.Duration {
 var workflowID = regexp.MustCompile("^[A-Za-z0-9]{16,64}$")
 
 type workflowSummary struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Nodes       int    `json:"nodes"`
-	Edges       int    `json:"edges"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Nodes       int             `json:"nodes"`
+	Edges       int             `json:"edges"`
+	Running     bool            `json:"running"`
+	Preview     workflowPreview `json:"preview"`
 }
+
+// The catalog needs the shape of the graph, without Agent prompts or field mappings.
+type workflowPreview struct {
+	Nodes []previewNode `json:"nodes"`
+	Links [][2]int      `json:"links"`
+}
+
+type previewNode struct {
+	Kind     workflow.NodeKind  `json:"kind"`
+	Position *workflow.Position `json:"position,omitempty"`
+}
+
+func summarizeWorkflow(id string, def workflow.Definition, running bool) workflowSummary {
+	var preview workflowPreview
+	index := make(map[string]int, len(def.Nodes)+1)
+	if def.Version != 2 {
+		index[workflow.InputNode] = 0
+		preview.Nodes = append(preview.Nodes, previewNode{Kind: workflow.Start})
+	}
+	for _, n := range def.Nodes {
+		kind := n.Type
+		if kind == "" {
+			kind = workflow.Agent
+			if n.Loop != nil {
+				kind = workflow.Feedback
+			}
+		}
+		index[n.ID] = len(preview.Nodes)
+		preview.Nodes = append(preview.Nodes, previewNode{Kind: kind, Position: n.Position})
+	}
+	seen := make(map[[2]int]bool)
+	for _, e := range def.Edges {
+		from, sourceOK := index[e.From]
+		to, targetOK := index[e.To]
+		link := [2]int{from, to}
+		if sourceOK && targetOK && !seen[link] {
+			preview.Links = append(preview.Links, link)
+			seen[link] = true
+		}
+	}
+	return workflowSummary{ID: id, Name: def.Name, Description: def.Description,
+		Nodes: len(def.Nodes), Edges: len(def.Edges), Running: running, Preview: preview}
+}
+
 type workflowView struct {
 	Revision   uint64               `json:"revision"`
 	Items      []workflowSummary    `json:"items,omitempty"`
@@ -64,8 +110,12 @@ func (c *control) workflows(w http.ResponseWriter, r *http.Request) {
 		}
 		view.Definition = &def
 	} else {
+		running := make(map[string]bool, len(c.activeTasks))
+		for _, task := range c.activeTasks {
+			running[task.flowID] = true
+		}
 		for id, def := range c.settings.Workflows {
-			view.Items = append(view.Items, workflowSummary{id, def.Name, def.Description, len(def.Nodes), len(def.Edges)})
+			view.Items = append(view.Items, summarizeWorkflow(id, def, running[id]))
 		}
 		slices.SortFunc(view.Items, func(a, b workflowSummary) int { return strings.Compare(a.Name, b.Name) })
 	}
@@ -153,7 +203,7 @@ var errWorkflowTarget = errors.New("执行目标不可用")
 
 type workflowTargetKey struct {
 	node, member string
-	kind workflow.NodeKind
+	kind         workflow.NodeKind
 }
 
 // Hold the lock only to snapshot targets. A v2 branch may skip an unavailable target.

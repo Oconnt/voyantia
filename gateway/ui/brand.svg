@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" fill="none">
+  <defs>
+    <linearGradient id="tile" x2=".92" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#263e49"/><stop offset=".5" stop-color="#132334"/><stop offset="1" stop-color="#0a1425"/></linearGradient>
+    <linearGradient id="wire" x1="12" y1="11" x2="39" y2="47" gradientUnits="userSpaceOnUse"><stop stop-color="#bdffeb"/><stop offset=".55" stop-color="#5be9da"/><stop offset="1" stop-color="#7faefb"/></linearGradient>
+  </defs>
+  <rect x=".7" y=".7" width="54.6" height="54.6" rx="12" fill="url(#tile)" stroke="#405564"/>
+  <g stroke="url(#wire)" stroke-linejoin="round">
+    <path fill="#15383e" d="m7 13 11-4 10 14L38 9l11 4-21 33z"/>
+    <path stroke-width=".85" d="m7 13 10 6 1-10 6 18 4-4 4 4 6-18 1 10 10-6M17 19l7 8-3 4-4-12Zm22 0-7 8 3 4 4-12ZM21 31l7 15 7-15-7 4-7-4Zm3-4 4 8 4-8m-4-4v12m-11-16 11 4 11-4"/>
+  </g>
+  <g fill="#afffec"><circle cx="7" cy="13" r="1.3"/><circle cx="18" cy="9" r="1.3"/><circle cx="38" cy="9" r="1.3"/><circle cx="49" cy="13" r="1.3"/><circle cx="28" cy="23" r="1.3"/><circle cx="28" cy="46" r="1.4"/></g>
+</svg>

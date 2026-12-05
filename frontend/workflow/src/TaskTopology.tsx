@@ -201,6 +201,7 @@ export function TaskTopology({ task }: { task: Task }) {
       </div>
       <div className="trace-canvas">
         <ReactFlow<TraceNode, Edge>
+          colorMode="dark"
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
@@ -220,7 +221,7 @@ export function TaskTopology({ task }: { task: Task }) {
           zoomOnDoubleClick={false}
           preventScrolling
         >
-          <Background color="#c6d9d0" gap={20} size={1} />
+          <Background color="#35475d" gap={20} size={1} />
           <Controls
             position="bottom-left"
             showInteractive={false}

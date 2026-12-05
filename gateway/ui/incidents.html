@@ -3,12 +3,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Voyantia 值班工作台</title>
+<link rel="stylesheet" href="dashboard.css">
 <link rel="stylesheet" href="incidents.css">
+<body><aside class="dashboard-nav"><a class="brand" href="./"><b>V</b> Voyantia</a><nav aria-label="管理">
+<a href="workflows.html">工作流管理</a><a href="./#tab-overview">Agent 管理</a><a href="gateway.html">接入配置</a><a href="./#tab-models">模型管理</a><a href="./#tab-skills">技能</a><a href="./#tab-services">服务配置</a><a href="./#tab-storage">存储配置</a><a href="incidents.html" aria-current="page">事故查询 ↗</a>
+</nav></aside>
 <main>
-<a href=".">返回管理控制台</a><h1>事故查询</h1>
-<form id="query">
+<header><div><small>Voyantia / 管理控制台</small><h1>事故查询</h1></div></header>
+<form id="query" class="panel">
 <label>服务 <input id="service" placeholder="全部服务"></label>
-<button>查询</button>
+<button class="primary">查询</button>
 </form>
 <p role="status" id="status"></p>
 <ul id="items"></ul>
@@ -23,4 +27,4 @@
 <details id="raw" hidden><summary>查看事故记录 JSON</summary><pre id="detail"></pre></details>
 </main>
 <script src="app.js" defer></script>
-</html>
+</body></html>

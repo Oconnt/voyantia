@@ -75,6 +75,10 @@ export type StoredWorkflow = Omit<Workflow, "version" | "nodes"> & {
   nodes: (Omit<WorkflowNode, "type" | "position"> &
     Partial<Pick<WorkflowNode, "type" | "position">>)[];
 };
+export interface WorkflowPreview {
+  nodes: { kind: NodeKind; position?: Position }[];
+  links: [number, number][] | null;
+}
 export interface Catalog {
   revision: number;
   agents: Record<string, string>;
@@ -86,6 +90,8 @@ export interface Catalog {
     description: string;
     nodes: number;
     edges: number;
+    running: boolean;
+    preview: WorkflowPreview;
   }[];
 }
 export interface NodeResult {

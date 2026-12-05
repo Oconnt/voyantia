@@ -219,6 +219,7 @@ export function FlowCanvas({
       <div ref={surface} className="wf-surface" {...portDrag.handlers}>
         <ConnectionContext.Provider value={portDrag.highlight}>
           <ReactFlow<CardNode, Edge>
+            colorMode="dark"
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
@@ -261,7 +262,7 @@ export function FlowCanvas({
             nodesFocusable
             edgesFocusable
           >
-            <Background gap={19} size={1} color="#c4cfcc" />
+            <Background gap={19} size={1} color="#35475d" />
             <MiniMap
               position="bottom-right"
               pannable
@@ -275,7 +276,7 @@ export function FlowCanvas({
                   loop: "#75a4cf",
                 })[(n as CardNode).data.node.type]
               }
-              maskColor="rgba(223,231,230,.65)"
+              maskColor="rgba(5,12,24,.65)"
             />
             <Controls position="bottom-right" showInteractive={false} />
           </ReactFlow>

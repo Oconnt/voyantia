@@ -1,0 +1,16 @@
+:root {
+  color-scheme: dark;
+  --night: #080e1a;
+  --panel: #131e2e;
+  --panel-raised: #1c2a3e;
+  --field: #0d1726;
+  --ink: #eff6fb;
+  --muted: #a9b9c9;
+  --line: #35465b;
+  --teal: #39dfc1;
+  --on-teal: #032d2a;
+  --action: linear-gradient(110deg, #14b99b, #39ddc0);
+  --highlight: #123d40;
+  --danger: #ffaaa4;
+  accent-color: var(--teal);
+}
