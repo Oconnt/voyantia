@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -71,23 +72,45 @@ func (c *control) restoreModel() error {
 	return nil
 }
 
-func probeModel(ctx context.Context, llm adkmodel.LLM) bool {
+const probeTokenLimit = 128
+
+func probeModel(ctx context.Context, llm adkmodel.LLM) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	req := &adkmodel.LLMRequest{Contents: []*genai.Content{genai.NewContentFromText("Reply with OK.", genai.RoleUser)}, Config: &genai.GenerateContentConfig{MaxOutputTokens: 128}}
+	req := &adkmodel.LLMRequest{
+		Contents: []*genai.Content{genai.NewContentFromText("Reply with OK.", genai.RoleUser)},
+		Config:   &genai.GenerateContentConfig{MaxOutputTokens: probeTokenLimit},
+	}
 	for event, err := range llm.GenerateContent(ctx, req, false) {
-		if err != nil || event == nil || event.ErrorCode != "" {
-			return false
+		if err != nil {
+			if reason := model.CallFailureReason(err); reason != "" {
+				return errors.New(reason)
+			}
+			return errors.New("无法解析模型服务的回复，请核对服务地址和接口协议")
+		}
+		if event == nil {
+			continue
+		}
+		switch {
+		case event.ErrorCode == "MAX_TOKENS":
+			return fmt.Errorf("模型输出已达到测试上限（%d token，含推理），回复被截断", probeTokenLimit)
+		case event.FinishReason == genai.FinishReasonSafety || event.ErrorCode == "SAFETY":
+			return errors.New("模型服务拦截了测试请求")
+		case event.ErrorCode != "":
+			return errors.New("模型服务返回了错误事件")
 		}
 		if event.Content != nil {
 			for _, part := range event.Content.Parts {
 				if part != nil && !part.Thought && strings.TrimSpace(part.Text) != "" {
-					return true
+					return nil
 				}
 			}
 		}
+		if event.FinishReason == genai.FinishReasonMaxTokens {
+			return fmt.Errorf("模型输出已达到测试上限（%d token，含推理），回复被截断", probeTokenLimit)
+		}
 	}
-	return false
+	return errors.New("模型服务已响应，但没有返回可用正文")
 }
 
 func (c *control) configureModel(w http.ResponseWriter, r *http.Request) {
@@ -155,9 +178,11 @@ func (c *control) configureModel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "未配置模型")
 		return
 	}
-	if req.Action != "save" && !probeModel(r.Context(), candidate) {
-		writeError(w, 502, "模型未返回有效回复，请检查密钥、模型权限、服务地址和网络")
-		return
+	if req.Action != "save" {
+		if err := probeModel(r.Context(), candidate); err != nil {
+			writeError(w, http.StatusBadGateway, err.Error())
+			return
+		}
 	}
 	if req.Action == "test" {
 		writeJSON(w, 200, map[string]bool{"ok": true})

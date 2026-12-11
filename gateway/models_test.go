@@ -163,3 +163,66 @@ func TestDashboardModelLifecycle(t *testing.T) {
 	}
 
 }
+
+func TestMiniMaxDraftProbe(t *testing.T) {
+	cfg := Config{Backend: "memory", AdminToken: "admin", ControlFile: filepath.Join(t.TempDir(), "control.json")}
+	settings, err := loadControl(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := state.Open(t.Context(), "memory", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	c := control{ctx: t.Context(), cfg: cfg, store: store, log: testLogger(), settings: settings}
+	h, err := c.handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	const secret = "draft-test-secret"
+	profile := modelProfile{Provider: "minimax", Name: "MiniMax-M3", BaseURL: "https://minimax.test/anthropic", Key: secret}
+	const thinking = `{"type":"thinking","thinking":"private reasoning","signature":"sig"}`
+	for _, tc := range []struct {
+		name        string
+		status      int
+		reply, want string
+	}{
+		{"visible text", 200, `{"type":"message","role":"assistant","content":[` + thinking + `,{"type":"text","text":"OK"}],"stop_reason":"end_turn"}`, `"ok":true`},
+		{"truncated", 200, `{"type":"message","role":"assistant","content":[` + thinking + `],"stop_reason":"max_tokens"}`, "回复被截断"},
+		{"reasoning only", 200, `{"type":"message","role":"assistant","content":[` + thinking + `],"stop_reason":"end_turn"}`, "没有返回可用正文"},
+		{"quota exhausted", 429, `{"type":"error","error":{"type":"rate_limit_error","message":"已达到 Token Plan 用量上限。 (2056) draft-test-secret"}}`, "Token Plan 用量已达上限，错误码 2056"},
+		{"ordinary rate limit", 429, `{"type":"error","error":{"type":"rate_limit_error","message":"request throttled"}}`, "请检查厂商限流与配额"},
+		{"permission", 403, `{"type":"error","error":{"type":"permission_error","message":"draft-test-secret"}}`, "HTTP 403"},
+		{"model unavailable", 404, `{"type":"error","error":{"type":"not_found_error","message":"draft-test-secret"}}`, "HTTP 404"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			http.DefaultTransport = probeTransport(func(r *http.Request) (*http.Response, error) {
+				calls++
+				var payload struct {
+					Model     string
+					MaxTokens int `json:"max_tokens"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+					t.Fatal(err)
+				}
+				if r.Method != "POST" || r.URL.Path != "/anthropic/v1/messages" || r.Header.Get("Authorization") != "Bearer "+secret || payload.Model != profile.Name || payload.MaxTokens != probeTokenLimit {
+					t.Fatal("incorrect MiniMax probe request")
+				}
+				return &http.Response{StatusCode: tc.status, Header: http.Header{"Content-Type": {"application/json"}, "X-Should-Retry": {"false"}}, Body: io.NopCloser(strings.NewReader(tc.reply)), Request: r}, nil
+			})
+			w := request(h, "POST", "/v1/dashboard/model", "admin", map[string]any{"action": "test", "revision": settings.Revision, "profile": profile})
+			wantStatus := http.StatusBadGateway
+			if tc.name == "visible text" {
+				wantStatus = http.StatusOK
+			}
+			body := w.Body.String()
+			if calls != 1 || c.settings.Revision != settings.Revision || w.Code != wantStatus || !strings.Contains(body, tc.want) || strings.Contains(body, secret) || strings.Contains(body, "private reasoning") {
+				t.Errorf("unexpected probe result (status %d, calls %d, expected %s)", w.Code, calls, tc.want)
+			}
+		})
+	}
+}

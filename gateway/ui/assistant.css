@@ -1,0 +1,36 @@
+@import url("./theme.css");
+* { box-sizing: border-box; }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0,1fr); background: var(--night); color: var(--ink); font: 15px/1.6 system-ui,-apple-system,"PingFang SC",sans-serif; }
+header { display: flex; align-items: center; gap: 19px; padding: 14px clamp(16px,4vw,58px); border-bottom: 1px solid var(--line); background: radial-gradient(ellipse at 21% 0,#203a45,transparent 64%),#101a29; }
+a { color: #88eada; text-decoration: none; } .brand { display: flex; align-items: center; gap: 9px; color: var(--ink); font-size: 22px; font-weight: 660; letter-spacing: -.04em; }
+.brand img { width: 36px; height: 36px; }
+.page-title { border-left: 1px solid var(--line); padding-left: 17px; color: var(--muted); }
+.back { margin-left: auto; font-size: 13px; }
+main { min-height: 0; display: grid; grid-template-rows: minmax(0,1fr) auto; background: radial-gradient(ellipse at 54% 32%,#10273577,transparent 59%); }
+#scroll { overflow: auto; }
+.conversation { width: min(100%, 880px); margin-inline: auto; padding-inline: clamp(15px,4vw,36px); }
+#scroll > .conversation { min-height: 100%; display: flex; flex-direction: column; }
+#welcome { margin: auto 0; padding: 40px 0; text-align: center; }
+.robot { display: inline-grid; place-items: center; width: 56px; height: 56px; border: 1px solid #428d8a; border-radius: 18px; color: #95f5d9; background: linear-gradient(145deg,#21484b,#101e2d); box-shadow: 0 0 28px #28c09e20; }
+h1 { margin: 14px 0 4px; font-size: clamp(24px,4vw,37px); }
+#welcome p { margin: 0 0 22px; color: var(--muted); }
+.examples,.toolrow,.proposal-actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.examples { justify-content: center; }.examples span { color: var(--teal); padding-left: 6px; }
+button,select,textarea,input { font: inherit; color: var(--ink); }
+button,select,input { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 12px; }
+button { cursor: pointer; } button:hover:enabled { border-color: #5d968d; } button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+#messages { display: grid; gap: 17px; padding: 23px 0; } #messages:empty { display: none; }
+.message { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.user { justify-self: end; max-width: 88%; padding: 9px 15px; border: 1px solid #365756; border-radius: 14px 14px 3px 14px; background: #172f35; }
+.proposal { background: var(--panel); border: 1px solid #395761; border-radius: 12px; padding: 16px; margin: 10px 0 0; white-space: normal; }
+.proposal pre { font: 12px/1.6 ui-monospace,monospace; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--field); padding: 10px; max-height: 35dvh; overflow: auto; border-radius: 6px; }
+.proposal strong { display:block; }.proposal summary { cursor: pointer; color: var(--muted); }.proposal label { display: grid; gap: 4px; }.proposal-actions { margin-top: 12px; }
+.proposal p { white-space: pre-wrap; }.send { color: var(--on-teal); background: var(--action); border-color: transparent; font-weight: 650; }
+footer { padding: 6px 0 max(18px,env(safe-area-inset-bottom)); } #status { margin: 0 0 6px; color: var(--muted); font-size: 13px; }
+#composer { padding: 13px; border: 1px solid #425465; border-radius: 15px; background: var(--panel); } #composer:focus-within { border-color: #578e88; }
+textarea { width: 100%; resize: vertical; max-height: 28dvh; border: 0; background: transparent; }.toolrow { font-size: 13px; color: var(--muted); margin-top: 5px; }
+.toolrow select { max-width: min(44vw,280px); padding: 4px; }.toolrow .send { margin-left: auto; }
+.sr-only { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%); }
+[hidden] { display:none!important; }
+@media(max-width:550px){header{gap:9px}.page-title{padding-left:9px;font-size:13px}.brand{font-size:18px}.brand img{width:28px;height:28px}.examples{gap:5px}.examples button{font-size:13px}.toolrow{gap:5px}}

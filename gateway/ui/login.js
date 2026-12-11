@@ -22,7 +22,7 @@ form.onsubmit = async event => {
       return;
     }
     if (next==="incidents" && /^[a-f0-9]{64}$/.test(incident || "")) { location.replace("incidents.html?id="+incident); return; }
-    location.replace(["incidents","agent-model","agent-skills","gateway","agent-chat"].includes(next) ? next + ".html" + (agent ? "?agent="+encodeURIComponent(agent) : "") : "./");
+    location.replace(["incidents","agent-model","agent-skills","gateway","agent-chat","assistant"].includes(next) ? next + ".html" + (agent ? "?agent="+encodeURIComponent(agent) : "") : "./");
   } catch (error) {
     notice.textContent = error.message;
   } finally {

@@ -46,7 +46,7 @@
 <label>API Key<input id="modelKey" type="password" autocomplete="new-password"></label>
 <label>自定义服务地址<input id="modelURL" type="url" placeholder="留空使用厂商默认地址"></label>
 </div>
-<p>测试连接会发送一次简短的模型请求。</p>
+<p>测试连接会使用填写的模型和 API Key 发送一条消息，收到正文即表示成功。</p>
 <div class="actions"><button type="submit" value="test">测试连接</button><button class="primary" type="submit" value="save">保存</button><button type="button" id="cancelModel">取消</button></div>
 </fieldset><p id="modelResult" class="model-feedback" role="status" aria-live="polite" aria-atomic="true"></p></form></section>
 <section hidden id="skills">
@@ -77,4 +77,5 @@
 <section hidden id="services"><div class="panel"><div class="row"><h2>服务排障配置</h2><button id="add" disabled>新增服务</button></div><p>按服务维护负责人、排障手册和检查步骤。保存后，新任务使用更新后的配置。</p><ul id="catalog"></ul></div>
 <form id="editor" class="panel" hidden><h2 id="editTitle">编辑服务</h2><div class="fields"><label>服务名<input id="name" required maxlength="63"></label><label>负责人<input id="owner" required maxlength="100"></label></div><label>排障手册<input id="runbook" required maxlength="500"></label><label>检查步骤（每行一条）<textarea id="checks" rows="4" required></textarea></label>
 <details><summary>Prometheus 记录规则</summary><div id="rules"></div></details><div class="actions"><button class="primary">保存服务</button><button type="button" id="cancel">取消</button><button type="button" class="danger" id="delete">移除服务</button></div></form></section>
-<section hidden id="storage"><div class="panel"><h2>事故存储</h2><dl><dt>当前后端</dt><dd id="active">—</dd><dt>下次启动使用</dt><dd id="pending">—</dd></dl><form id="storageForm"><label>目标后端<select id="backend" required></select></label><p>保存后，在下次重启网关进程时切换。历史数据留在原后端。内存后端的数据随进程退出清空。</p><button id="saveStorage" disabled class="primary">保存存储配置</button></form></div></section></main></body></html>
+<section hidden id="storage"><div class="panel"><h2>事故存储</h2><dl><dt>当前后端</dt><dd id="active">—</dd><dt>下次启动使用</dt><dd id="pending">—</dd></dl><form id="storageForm"><label>目标后端<select id="backend" required></select></label><p>保存后，在下次重启网关进程时切换。历史数据留在原后端。内存后端的数据随进程退出清空。</p><button id="saveStorage" disabled class="primary">保存存储配置</button></form></div></section></main><a class="assistant-launcher" href="assistant.html" aria-label="系统 AI 助手"><span class="bot-face" aria-hidden="true"></span></a>
+</body></html>

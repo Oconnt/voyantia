@@ -98,22 +98,23 @@ func saveControl(path string, s controlSettings) error {
 }
 
 type control struct {
-	workflowRuns chan struct{}
-	taskStore    state.WorkflowTaskBackend
-	activeTasks  map[string]activeWorkflowTask
-	taskWorkers  sync.WaitGroup
-	tasksClosing bool
-	ax           *closedloop.Control
-	streams      map[*websocket.Conn]string
-	ctx          context.Context
-	cfg          Config
-	llm          model.LLM
-	store        state.Backend
-	log          *slog.Logger
-	ingress      sync.RWMutex
-	mu           sync.Mutex
-	settings     controlSettings
-	environment  model.LLM
+	assistantSlots chan struct{}
+	workflowRuns   chan struct{}
+	taskStore      state.WorkflowTaskBackend
+	activeTasks    map[string]activeWorkflowTask
+	taskWorkers    sync.WaitGroup
+	tasksClosing   bool
+	ax             *closedloop.Control
+	streams        map[*websocket.Conn]string
+	ctx            context.Context
+	cfg            Config
+	llm            model.LLM
+	store          state.Backend
+	log            *slog.Logger
+	ingress        sync.RWMutex
+	mu             sync.Mutex
+	settings       controlSettings
+	environment    model.LLM
 	workerGroup
 	others map[string]*workerGroup
 	routes atomic.Pointer[http.Handler]
@@ -251,6 +252,8 @@ func (c *control) handler() (http.Handler, error) {
 	mux.Handle("POST /v1/dashboard/login", origin.Handler(auth(sessions.login)))
 	mux.Handle("POST /v1/dashboard/logout", origin.Handler(http.HandlerFunc(sessions.logout)))
 	mux.HandleFunc("GET /v1/dashboard", sessions.authenticate(auth(c.overview)))
+	c.assistantSlots = make(chan struct{}, 4)
+	mux.Handle("POST /v1/dashboard/assistant/chat", origin.Handler(sessions.authenticate(guard.authorizeWithTimeout("dashboard:manage", sha256.Sum256([]byte(c.cfg.AdminToken)), 120*time.Second, c.assistantChat(mux)))))
 	c.workflowRuns = make(chan struct{}, 4)
 	c.activeTasks = make(map[string]activeWorkflowTask)
 	if c.taskStore == nil {
@@ -308,7 +311,7 @@ func (c *control) handler() (http.Handler, error) {
 		}
 		http.Redirect(w, r, target, http.StatusSeeOther)
 	})
-	for _, page := range []string{"incidents", "agent-model", "agent-skills", "gateway", "agent-chat", "workflows"} {
+	for _, page := range []string{"incidents", "agent-model", "agent-skills", "gateway", "agent-chat", "workflows", "assistant"} {
 		mux.HandleFunc("GET /ui/"+page+".html", protectedPage)
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

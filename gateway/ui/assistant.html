@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>系统 AI 助手 · Voyantia</title>
+  <link rel="stylesheet" href="assistant.css">
+  <script defer src="dashboard-api.js"></script><script defer src="assistant.js"></script>
+</head>
+<body data-login="login.html?next=assistant">
+<header>
+  <a class="brand" href="./"><img src="brand.svg" alt="">Voyantia</a>
+  <span class="page-title">系统 AI 助手</span>
+  <a class="back" id="back" href="workflows.html">返回控制台 ↗</a>
+</header>
+<main>
+  <div id="scroll">
+    <div class="conversation">
+      <section id="welcome">
+        <div class="robot"><span class="bot-face" aria-hidden="true"></span></div>
+        <h1>有什么需要处理？</h1>
+        <p>查询运行状态，编排工作流，或调整 Agent 配置。</p>
+        <div class="examples" aria-label="试试这些指令">
+          <button type="button" data-example="列出所有 Agent，告诉我各自使用的模型和运行状态。">查看 Agent 状态 <span>↗</span></button>
+          <button type="button" data-example="创建一个告警摘要工作流，让 SRE Agent 提取告警重点并输出摘要。">创建工作流 <span>↗</span></button>
+          <button type="button" data-example="我想调整一个 Agent 的技能，请列出可选的 Agent 和已安装技能。">调整 Agent 技能 <span>↗</span></button>
+        </div>
+      </section>
+      <div id="messages" role="log" aria-label="系统助手对话"></div>
+    </div>
+  </div>
+  <footer><div class="conversation">
+    <p id="status" role="status"></p>
+    <form id="composer">
+      <label class="sr-only" for="message">管理指令</label>
+      <textarea id="message" rows="2" maxlength="8192" placeholder="向系统助手发送指令…" required></textarea>
+      <div class="toolrow">
+        <label for="model">模型</label><select id="model" disabled></select>
+        <a href="./#tab-models" id="models-link">模型管理</a>
+        <button class="send" id="send" disabled>发送 ↑</button>
+      </div>
+    </form>
+  </div></footer>
+</main>
+</body></html>
