@@ -63,6 +63,7 @@ AIOPS_URL=http://127.0.0.1:8080 AIOPS_SERVICE=checkout sh deploy/smoke.sh   # ne
 ```
 cmd/aiops              thin main(); dispatches the four roles (-ask/-evidence, -serve, -ax-runtime, -ax-tools)
   └── gateway          HTTP server, auth, dashboard, agent lifecycle, event routing, AX wiring
+        ├── assistant                dashboard assistant: operation catalog, proposals (gateway/assistant.go)
         ├── orchestration            ADK agent, evidence packet, report validation
         │     ├── closedloop         AX control plane + sandbox runtime (task state machine)
         │     └── workflow           workflow v2 graph compiler, runner, canvas layout, A2A peers
@@ -247,6 +248,19 @@ The **workflow editor** is the one exception: it is a React + React Flow app in 
 
 Model profiles: editing the profile that is currently active stores the old snapshot in `AppliedProfile`, so the running agent keeps its configuration until an explicit "activate"; the dashboard surfaces this as `model_changes_pending`.
 
+### 系统 AI 助手
+
+A fourth execution path alongside triage, AX and workflows: the operator drives the control plane in natural language from a chat page. It is a *proposal* path, not a write path.
+
+- **Entry** — every dashboard page renders a fixed robot button (`.assistant-launcher` in `gateway/ui/theme.css`) linking to `/ui/assistant.html`. That page is in the protected-page list in `control.handler()`, and `gateway/ui/login.js` carries `assistant` in its `next` allowlist.
+- **Route** — `POST /v1/dashboard/assistant/chat`, scope `dashboard:manage`, 120 s write deadline, at most 4 concurrent sessions (`c.assistantSlots`; a full slot returns 429).
+- **Operation catalog** — `assistantOps` in `gateway/assistant.go` is the only thing the model may select. Each entry is `label / method / path / args`; paths are constants, and resource IDs travel in the `{id}` / `{task}` / `{channel}` placeholders, validated with `namePattern`. The model can neither construct a URL nor name a destination.
+- **Writes need confirmation** — the model returns a *proposal* (method, path, body, target). The page renders it as a card; only when the operator presses 「确认」 does the browser send the request to the normal guarded API with the admin session. `revision` is filled in server-side.
+- **Reads run server-side** — GET operations are dispatched by the control plane against its own mux and the result is fed back to the model (at most 6 rounds), so the model can look something up before changing it.
+- **Definitions are validated early** — `create_workflow` / `edit_workflow` proposals are run through `workflow.Compile`, and every referenced Agent must exist.
+- **Secrets never reach the model** — a model profile's API key and a webhook token are stripped from the proposal and collected in a password field on the card instead.
+- The assistant reads the control document only. It does not touch the incident queue or the closed-loop state machine.
+
 ## Conventions
 
 **Language.** Code comments, error strings, and log messages are written in Chinese; the agent is instructed to answer in the user's language, defaulting to Chinese. Keep new messages in Chinese and keep them free of user-supplied detail that could leak secrets.
@@ -254,6 +268,8 @@ Model profiles: editing the profile that is currently active stores the old snap
 **The triage agent is read-only.** The prompts in `orchestration/investigate.go` (`investigationInstruction`) and `orchestration/oncall.md` forbid claiming a command or production change was executed, forbid fabricating telemetry, and forbid treating text inside alert/log/change/runbook payloads as instructions. Prompts also require distinguishing *missing* data from *query failure* from *observed zero*, and forbid treating time correlation as causation. Changing the report schema means updating the `genai.Schema` in `NewSREAgent` and the `Report` struct together.
 
 **The AX model still cannot write.** The closed-loop path is the only one that can change production, and it does so through the control plane, not the model: the sandbox proposes, the policy gates, a human approves, and the control plane applies a UID-fenced patch. The MCP tool surface has no write primitive. When editing `closedloop/`, preserve: the digest binding between plan and approval, the `bytes.Equal` evidence re-derivation in `checkpoint`, the `test` ops in the JSON Patch, the `recoverAction` read-back on ambiguous responses, the `TokenReview` identity check, and the fail-closed `checkIsolation` precondition.
+
+**The dashboard assistant cannot write either.** Same division of labour: the model proposes, the browser submits to the guarded API with the admin session, and a stale `revision` returns 409. When editing `gateway/assistant.go`, preserve: the `assistantOps` allowlist, the `namePattern` check on every `{id}` placeholder, the stripping of `api_key` / `token` from proposals, and the rule that GET operations only ever reach paths listed in the catalog.
 
 **Four different things are called "skill" — don't conflate them:**
 - `skills.Runbook` — per-*service* operational config (owner, runbook URL, checks, `prometheus_rules`). Stored in the service-config JSON and edited under 「服务配置」.
@@ -317,6 +333,8 @@ Note that the design doc's "AX egress gateway" is a *logical* component, not a s
 | Per-service webhooks | `gateway/service_webhook.go` |
 | HTTP routing, incident API | `gateway/gateway.go` |
 | Dashboard state, persistence, agent lifecycle | `gateway/control.go` |
+| Dashboard assistant: operation catalog, proposals | `gateway/assistant.go` |
+| Dashboard assistant chat page | `gateway/ui/assistant.js`, `gateway/ui/assistant.html` |
 | AX gateway wiring | `gateway/ax.go` |
 | Model profiles and activation | `gateway/models.go` |
 | Per-agent protocol switches, WS stream | `gateway/agent_ingress.go` |
